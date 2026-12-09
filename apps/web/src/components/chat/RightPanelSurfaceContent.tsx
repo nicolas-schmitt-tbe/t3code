@@ -379,6 +379,7 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
             }}
             url={surface.url}
             threadRef={threadRef}
+            composerDraftTarget={props.composerDraftTarget}
             onSelectPullRequest={(reference) => {
               useRightPanelStore.getState().openPullRequest(threadRef, {
                 ...(surface.environmentId === undefined

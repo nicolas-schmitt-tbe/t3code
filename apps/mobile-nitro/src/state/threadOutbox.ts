@@ -1,10 +1,13 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { DraftLinkedIssue } from "@t3tools/client-runtime/issue-agent-tasks";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { provideAtomRuntime, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   pendingThreadCreationShell,
+  installIssueLinkDelivery,
+  PendingIssueLink,
   resolveThreadOutboxDeliveryAction,
   shouldRetryThreadOutboxDelivery,
   threadOutboxRetryDelayMs,
@@ -21,6 +24,7 @@ import {
   ProviderInteractionMode,
   RuntimeMode,
   ThreadId,
+  threadIssueKeysEqual,
 } from "@t3tools/contracts";
 import { restoreAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
 import * as Cause from "effect/Cause";
@@ -37,6 +41,7 @@ import { t3Platform } from "../platform/native.ts";
 import { discardAttachmentFiles, SavedDraftAttachment } from "./attachmentCache.ts";
 import { unsentAttachmentsAtom, uploadAttachmentsForSend } from "./composerAttachments.ts";
 import { environmentShell } from "./environments.ts";
+import { issues } from "./forge.ts";
 import { alert } from "../ui/uikit.ts";
 import { appAtomRegistry } from "./registry.ts";
 import { environmentSession, sessionHasScope } from "./server.ts";
@@ -81,6 +86,8 @@ const QueuedNewChat = Schema.Struct({
   repositories: Schema.optional(Schema.Array(Schema.String)),
   /** A pull request whose worktree the thread runs in, checked out at its head first. */
   pullRequestReference: Schema.optional(Schema.String),
+  /** An issue to link to the thread once creation succeeds. */
+  linkedIssue: Schema.optional(DraftLinkedIssue),
   /** Context chips the first message carries, such as the pull request it is about. */
   context: Schema.optional(OrchestrationMessageContext),
   createdAt: Schema.String,
@@ -89,16 +96,30 @@ const QueuedNewChat = Schema.Struct({
 });
 export type QueuedNewChat = typeof QueuedNewChat.Type;
 
-const OutboxFile = Schema.Struct({ chats: Schema.Array(Schema.Unknown) });
+const OutboxFile = Schema.Struct({
+  chats: Schema.Array(Schema.Unknown),
+  pendingIssueLinks: Schema.optional(Schema.Array(Schema.Unknown)),
+});
 const decodeFile = Schema.decodeUnknownOption(Schema.fromJsonString(OutboxFile));
 const isQueuedNewChat = Schema.is(QueuedNewChat);
+const isPendingIssueLink = Schema.is(PendingIssueLink);
 const encodeFile = Schema.encodeSync(
-  Schema.fromJsonString(Schema.Struct({ chats: Schema.Array(QueuedNewChat) })),
+  Schema.fromJsonString(
+    Schema.Struct({
+      chats: Schema.Array(QueuedNewChat),
+      pendingIssueLinks: Schema.optional(Schema.Array(PendingIssueLink)),
+    }),
+  ),
 );
 
 export const threadOutboxAtom = Atom.make<ReadonlyArray<QueuedNewChat>>([]).pipe(
   Atom.keepAlive,
   Atom.withLabel("nitro:thread-outbox"),
+);
+
+const pendingIssueLinksAtom = Atom.make<ReadonlyArray<PendingIssueLink>>([]).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("nitro:thread-outbox:pending-issue-links"),
 );
 
 /** Chats waiting out a retry backoff after a transient failure, or held while a delete is confirmed. */
@@ -220,18 +241,29 @@ function runSerialized<T>(fn: () => Promise<T>): Promise<T> {
   return result;
 }
 
+const readPendingIssueLinks = () => appAtomRegistry.get(pendingIssueLinksAtom);
+
 /** A chat's thread key; passing the chat itself would key by its project. */
 const chatThreadKey = (chat: Pick<QueuedNewChat, "environmentId" | "threadId">) =>
   scopedThreadKey({ environmentId: chat.environmentId, threadId: chat.threadId });
 
-function publishOutbox(chats: ReadonlyArray<QueuedNewChat>) {
+function publishOutbox(
+  chats: ReadonlyArray<QueuedNewChat>,
+  links?: ReadonlyArray<PendingIssueLink>,
+) {
+  if (links !== undefined) appAtomRegistry.set(pendingIssueLinksAtom, links);
+  if (chats === readOutbox()) return;
   // Keys first: setting the outbox can drain and deliver synchronously, publishing a newer list.
   appAtomRegistry.set(undeliveredThreadKeysAtom, new Set(chats.map(chatThreadKey)));
   appAtomRegistry.set(threadOutboxAtom, chats);
 }
 
 async function writeOutbox(chats: ReadonlyArray<QueuedNewChat>): Promise<void> {
-  await t3Platform().writeCacheFile(OUTBOX_FILE, encodeFile({ chats }));
+  const pendingIssueLinks = readPendingIssueLinks();
+  await t3Platform().writeCacheFile(
+    OUTBOX_FILE,
+    encodeFile({ chats, ...(pendingIssueLinks.length ? { pendingIssueLinks } : {}) }),
+  );
   if (pendingDiskCleanup) {
     discardAttachmentFiles(pendingDiskCleanup);
     pendingDiskCleanup = undefined;
@@ -242,10 +274,14 @@ const readOutbox = () => appAtomRegistry.get(threadOutboxAtom);
 
 // Delivery and machine removal are final even if saving fails. The next successful
 // write persists the whole list, so only then can we discard the old file's attachments.
-function settleChats(matches: (chat: QueuedNewChat) => boolean, failure?: string) {
+function settleChats(
+  matches: (chat: QueuedNewChat) => boolean,
+  failure?: string,
+  updateLinks?: (links: ReadonlyArray<PendingIssueLink>) => ReadonlyArray<PendingIssueLink>,
+) {
   return runSerialized(async () => {
     const current = readOutbox();
-    if (!pendingDiskCleanup && !current.some(matches)) return;
+    if (!pendingDiskCleanup && !current.some(matches) && !updateLinks) return;
     const chats = current.flatMap((chat) => {
       if (!matches(chat)) return [chat];
       attempts.delete(chat.messageId);
@@ -253,7 +289,7 @@ function settleChats(matches: (chat: QueuedNewChat) => boolean, failure?: string
       (pendingDiskCleanup ??= []).push(...chat.attachments);
       return [];
     });
-    publishOutbox(chats);
+    publishOutbox(chats, updateLinks?.(readPendingIssueLinks()));
     await writeOutbox(chats).catch(() => undefined);
   });
 }
@@ -312,6 +348,17 @@ function pruneDelivered() {
   }
 }
 
+function threadHasLinkedIssue(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  linkedIssue: DraftLinkedIssue,
+): boolean {
+  const shell = appAtomRegistry
+    .get(environmentThreadShells.threadShellsAtom)
+    .find((candidate) => candidate.environmentId === environmentId && candidate.id === threadId);
+  return shell?.issues?.some((link) => threadIssueKeysEqual(link, linkedIssue)) === true;
+}
+
 function finish(chat: QueuedNewChat, attachments: DeliveredChat["attachments"] = chat.attachments) {
   releaseSavedModelPick(chat, chat.modelSelection);
   const { environmentId, threadId, messageId, text, createdAt } = chat;
@@ -324,7 +371,23 @@ function finish(chat: QueuedNewChat, attachments: DeliveredChat["attachments"] =
     pruneDelivered,
   );
   pruneDelivered();
-  return settleChats((current) => current.messageId === chat.messageId);
+  const { linkedIssue } = chat;
+  const commandId = CommandId.make(`${chat.commandId}:link-issue`);
+  // A removed environment's link would never send, and would come back on every start.
+  return settleChats(
+    (current) => current.messageId === messageId,
+    undefined,
+    (links) => {
+      const queueLink =
+        linkedIssue !== undefined &&
+        appAtomRegistry
+          .get(workspaceConnections.environmentsAtom)
+          .some((environment) => environment.environmentId === environmentId) &&
+        !threadHasLinkedIssue(environmentId, threadId, linkedIssue) &&
+        !links.some((link) => link.commandId === commandId);
+      return queueLink ? [...links, { environmentId, threadId, commandId, linkedIssue }] : links;
+    },
+  );
 }
 
 function scheduleRetry(chat: QueuedNewChat) {
@@ -512,12 +575,19 @@ export function startThreadOutbox(): Promise<boolean> {
         const saved = raw === undefined ? Option.none() : decodeFile(raw);
         // One unreadable chat drops only itself.
         const chats = Option.isSome(saved) ? saved.value.chats.filter(isQueuedNewChat) : [];
-        if (chats.length > 0) {
+        const links = Option.isSome(saved)
+          ? (saved.value.pendingIssueLinks?.filter(isPendingIssueLink) ?? [])
+          : [];
+        if (chats.length || links.length) {
           const pairings = await readPairings();
           if (pairings === null) {
             started = undefined;
             return false;
           }
+          appAtomRegistry.set(
+            pendingIssueLinksAtom,
+            links.filter((link) => pairings.has(link.environmentId)),
+          );
           const outbox = readOutbox();
           const ids = new Set(outbox.map((chat) => chat.messageId));
           const restored = [...outbox];
@@ -535,6 +605,24 @@ export function startThreadOutbox(): Promise<boolean> {
           { immediate: true },
         );
         appAtomRegistry.subscribe(launchingChatsAtom, drain, { immediate: true });
+        installIssueLinkDelivery({
+          registry: appAtomRegistry,
+          linksAtom: pendingIssueLinksAtom,
+          threadsAtom: environmentThreadShells.threadShellsAtom,
+          readyAtom: environmentReadyAtom,
+          hasAccess: readEnvironmentReady,
+          linkIssue: threadEnvironment.linkIssue,
+          remove: (id) =>
+            settleChats(
+              () => false,
+              undefined,
+              (links) => links.filter((link) => link.commandId !== id),
+            ),
+          onLinked: ({ environmentId, linkedIssue: { tracker, host, scope, key } }) =>
+            appAtomRegistry.refresh(
+              issues.linkedThreads({ environmentId, input: { tracker, host, scope, key } }),
+            ),
+        });
         return true;
       },
       () => {
@@ -632,5 +720,9 @@ clearWhenEnvironmentRemoved(async (environmentId) => {
   removalControllers.delete(environmentId);
   // An outbox that could not be read is never written, so its file is not overwritten unread.
   if (!(await startThreadOutbox())) return;
-  await settleChats((chat) => chat.environmentId === environmentId);
+  await settleChats(
+    (chat) => chat.environmentId === environmentId,
+    undefined,
+    (links) => links.filter((link) => link.environmentId !== environmentId),
+  );
 });
