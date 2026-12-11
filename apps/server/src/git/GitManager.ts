@@ -1416,9 +1416,31 @@ export const make = Effect.gen(function* () {
       ),
     );
 
+  // Owner and repository only: an SSH host alias (`github.com-personal`) or `ssh.github.com`
+  // spells the host differently and still reaches the pull request's repository.
+  const primaryRemoteIsChangeRequestRepository = Effect.fn(
+    "GitManager.primaryRemoteIsChangeRequestRepository",
+  )(
+    function* (cwd: string, url: string) {
+      const remoteUrl = yield* readRemoteUrl(cwd, yield* gitCore.resolvePrimaryRemoteName(cwd));
+      const pullRequestKey = pullRequestRepositoryKey(url);
+      if (remoteUrl === null || pullRequestKey === null) return false;
+      const repositoryPath = (key: string) => {
+        const canonical = sourceControlDefinitions.canonicalRepositoryKey(key);
+        return canonical.slice(canonical.indexOf("/") + 1);
+      };
+      return (
+        repositoryPath(pullRequestKey) ===
+        repositoryPath(sourceControlDefinitions.repositoryKeyFromRemote(remoteUrl))
+      );
+    },
+    Effect.orElseSucceed(() => false),
+  );
+
   // The kind comes from the provider, not the remote alone. A pull request on another forge
-  // (a TanStack Source PR in a GitHub checkout) is fetched from a remote of its own
-  // repository: the same number on the checkout's primary remote is an unrelated PR.
+  // (a TanStack Source PR in a GitHub checkout), or in another repository on the same forge, is
+  // fetched from a remote of its own repository: the same number on the checkout's primary
+  // remote is an unrelated PR.
   const changeRequestHeadRef = Effect.fn("GitManager.changeRequestHeadRef")(function* (
     cwd: string,
     pullRequest: { readonly number: number; readonly url: string },
@@ -1428,16 +1450,24 @@ export const make = Effect.gen(function* () {
     const ref = sourceControlDefinitions.get(owner.kind).changeRequestHeadRef?.(pullRequest.number);
     const repository = sourceControlDefinitions.parseChangeRequestUrl(pullRequest.url)?.link
       .repository;
-    if (ref !== undefined && owner.kind !== provider.kind && repository !== undefined) {
+    if (
+      ref !== undefined &&
+      repository !== undefined &&
+      (owner.kind !== provider.kind ||
+        !(yield* primaryRemoteIsChangeRequestRepository(cwd, pullRequest.url)))
+    ) {
       const cloneUrls = yield* owner.getRepositoryCloneUrls({
         cwd,
         repository,
         ...pullRequestHostOptions(pullRequest.url),
       });
+      // An SSH origin says nothing about SSH access to another forge.
+      const preferSsh =
+        owner.kind === provider.kind && shouldPreferSshRemote(yield* readRemoteUrl(cwd, "origin"));
       const remoteName = yield* gitCore.ensureRemote({
         cwd,
         preferredName: repository.split("/")[0] || "pull-request",
-        url: cloneUrls.url,
+        url: preferSsh ? cloneUrls.sshUrl : cloneUrls.url,
       });
       return { ref, remoteName };
     }
