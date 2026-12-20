@@ -55,7 +55,10 @@ import {
   withMetrics,
 } from "../observability/Metrics.ts";
 import * as DocumentText from "../provider/DocumentText.ts";
-import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
+import {
+  ProviderSessionHeldElsewhereError,
+  ProviderWorkspaceMissingError,
+} from "../provider/Errors.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -259,6 +262,7 @@ export class ProviderSessionActivityError extends Schema.TaggedError<ProviderSes
 export const ProviderSessionManagerV2Error = Schema.Union([
   ProviderSessionOpenError,
   ProviderWorkspaceMissingError,
+  ProviderSessionHeldElsewhereError,
   ProviderSessionLookupError,
   ProviderSessionCloseError,
   ProviderSessionReleaseError,
@@ -292,6 +296,14 @@ export interface ProviderSessionManagerV2Shape {
     ProviderSessionManagerV2Error
   >;
   readonly isLive: (providerSessionId: ProviderSessionId) => Effect.Effect<boolean>;
+  /**
+   * Gives a native conversation to a process outside T3 Code. `open` refuses it while `isHeld`
+   * is true: two processes on one conversation both write its transcript.
+   */
+  readonly holdElsewhere: (input: {
+    readonly nativeThreadId: string;
+    readonly isHeld: Effect.Effect<boolean>;
+  }) => Effect.Effect<void>;
   readonly close: (
     providerSessionId: ProviderSessionId,
   ) => Effect.Effect<void, ProviderSessionManagerV2Error>;
@@ -3749,8 +3761,26 @@ export const layerWithOptions = (
           ),
         );
 
+      const heldElsewhere = new Map<string, Effect.Effect<boolean>>();
+      const refuseHeldElsewhere = Effect.fnUntraced(function* (input: {
+        readonly threadId: ThreadId;
+        readonly initialNativeThreadId?: string;
+      }) {
+        const nativeThreadId = input.initialNativeThreadId;
+        const isHeld = nativeThreadId === undefined ? undefined : heldElsewhere.get(nativeThreadId);
+        if (nativeThreadId === undefined || isHeld === undefined) return;
+        if (yield* isHeld) {
+          return yield* new ProviderSessionHeldElsewhereError({ threadId: input.threadId });
+        }
+        if (heldElsewhere.get(nativeThreadId) === isHeld) heldElsewhere.delete(nativeThreadId);
+      });
+
       return ProviderSessionManagerV2.of({
         shutdown,
+        holdElsewhere: ({ nativeThreadId, isHeld }) =>
+          Effect.sync(() => {
+            heldElsewhere.set(nativeThreadId, isHeld);
+          }),
         checkCompatible: Effect.fn("ProviderSessionManagerV2.checkCompatible")(function* (input) {
           const live = (yield* Ref.get(sessions)).get(sessionKey(input.providerSessionId));
           yield* checkDriver(input, live?.runtime.driver ?? (yield* lookupAdapter(input)).driver);
@@ -3759,6 +3789,7 @@ export const layerWithOptions = (
           sessionOpen.withLock(
             input.providerSessionId,
             Effect.gen(function* () {
+              yield* refuseHeldElsewhere(input);
               const cwd = input.runtimePolicy.cwd;
               if (cwd !== null) {
                 const workspaceIsDirectory = yield* fileSystem.stat(cwd).pipe(

@@ -26,3 +26,12 @@ export class ProviderWorkspaceMissingError extends Schema.TaggedError<ProviderWo
     return missingWorkspaceMessage(this.cwd);
   }
 }
+
+export class ProviderSessionHeldElsewhereError extends Schema.TaggedError<ProviderSessionHeldElsewhereError>()(
+  "ProviderSessionHeldElsewhereError",
+  { threadId: Schema.String },
+) {
+  override get message(): string {
+    return "This conversation is open in Claude Remote Control. Close its terminal tab to continue it here.";
+  }
+}

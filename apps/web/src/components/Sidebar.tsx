@@ -74,6 +74,8 @@ import {
 } from "@t3tools/client-runtime/environment";
 import {
   AuthOrchestrationOperateScope,
+  AuthTerminalOperateScope,
+  AuthTerminalReadScope,
   type ContextMenuSource,
   type ScopedThreadRef,
   type ThreadGroup,
@@ -166,6 +168,7 @@ import {
   useProjects,
   useServerConfigEnvironmentIds,
   useQuietThreadShells,
+  readEnvironmentSupportsContinueInClaude,
   readEnvironmentThreadGroupsEnabled,
 } from "../state/entities";
 import { environmentPresentations } from "../state/presentation";
@@ -194,6 +197,7 @@ import {
 import type { SidebarThreadSummary } from "../types";
 import { resolveSidebarRowLayout } from "./sidebar/sidebarRowLayout";
 import { cn } from "~/lib/utils";
+
 import {
   buildDraftActionMenuItems,
   buildGroupMenuItems,
@@ -1067,6 +1071,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
+  const startClaudeRemoteControl = useOrchestrationCommand(
+    threadEnvironment.startClaudeRemoteControl,
+    {
+      reportFailure: false,
+    },
+  );
   const setThreadGroup = useOrchestrationCommand(threadEnvironment.setGroup, {
     reportFailure: false,
   });
@@ -3374,6 +3384,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           projectByKey.get(`${thread.environmentId}:${thread.projectId}`)?.workspaceRoot ??
           null;
         const configLoaded = serverConfigs.has(thread.environmentId);
+        const providerInstanceId =
+          thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
+        const canContinueInClaude =
+          threadWorkspacePath !== null &&
+          readEnvironmentSupportsContinueInClaude(thread.environmentId) &&
+          providerEntriesByEnvironment.get(thread.environmentId)?.get(providerInstanceId)
+            ?.driverKind === "claudeAgent" &&
+          readEnvironmentScope(thread.environmentId, AuthTerminalOperateScope) &&
+          readEnvironmentScope(thread.environmentId, AuthTerminalReadScope);
         const isRegeneratingTitle = thread.titleRegeneration != null;
         const isSettled = settledThreadKeysRef.current.has(threadKey);
         const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
@@ -3410,6 +3429,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   canShareWithGuestAtom(threadRef.environmentId),
                 ),
                 canMoveWorkspace: canMoveThreadWorkspace(thread),
+                canContinueInClaude,
                 canContinueElsewhere:
                   threadCanStartHandoff(thread.handoff) &&
                   readCanMoveThreads(threadRef.environmentId),
@@ -3515,6 +3535,45 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "continue-elsewhere":
             openThreadHandoffDialog(threadRef);
             return;
+          case "continue-in-claude": {
+            if (!threadWorkspacePath || !canContinueInClaude) return;
+            const confirmed = await settlePromise(() =>
+              api.dialogs.confirm(
+                [
+                  gt`Continue this session in Claude?`,
+                  gt`T3 Code will stop its local agent and start Claude Remote Control in a terminal. Follow any prompts there, then open the session at claude.ai/code. Close the terminal before continuing in T3 Code again.`,
+                ].join("\n"),
+              ),
+            );
+            if (confirmed._tag === "Failure" || !confirmed.value) return;
+            const result = await startClaudeRemoteControl({
+              environmentId: threadRef.environmentId,
+              input: {
+                threadId: threadRef.threadId,
+                cwd: threadWorkspacePath,
+              },
+            });
+            if (result._tag === "Success") {
+              await navigateToThread(threadRef);
+              useTerminalUiStateStore
+                .getState()
+                .ensureTerminal(threadRef, result.value.terminalId, {
+                  open: true,
+                  active: true,
+                });
+            } else if (!isAtomCommandInterrupted(result)) {
+              toastManager.add(
+                stackedThreadToast({
+                  type: "error",
+                  title: gt`Could not start Claude Remote Control`,
+                  description:
+                    thrownErrorMessage(squashAtomCommandFailure(result), messages) ??
+                    gt`An error occurred.`,
+                }),
+              );
+            }
+            return;
+          }
           case "regenerate-title": {
             if (isRegeneratingTitle) return;
             const toast = titleRegenerationToast(
