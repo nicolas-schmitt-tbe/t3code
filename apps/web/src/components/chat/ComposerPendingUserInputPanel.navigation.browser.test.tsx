@@ -220,14 +220,14 @@ function PanelProbe(props: ProbeProps) {
         answers={state.activePendingDraftAnswers}
         questionIndex={state.activePendingQuestionIndex}
         onToggleOption={state.onSelectActivePendingUserInputOption}
-        onAdvance={state.onAdvanceActivePendingUserInput}
+        onSelectQuestion={state.onSelectPendingQuestion}
         onDismiss={() => {}}
       />
     </>
   );
 }
 
-it("keeps keyboard focus on the options when an answer moves to the next question", async () => {
+it("keeps focus on the selected answer until the user switches questions", async () => {
   await using screen = await render(
     <PanelProbe
       environmentId={EnvironmentId.make("focus-environment")}
@@ -239,17 +239,17 @@ it("keeps keyboard focus on the options when an answer moves to the next questio
   option.element().focus();
   await userEvent.keyboard("{Enter}");
   await act(() => vi.advanceTimersByTime(200));
-  await expect.element(screen.getByText("Choose for question 2")).toBeVisible();
   await expect.element(option).toHaveFocus();
-  await expect
-    .element(screen.getByRole("group", { name: "Choose for question 2" }))
-    .toContainElement(option.element() as HTMLElement);
+  await expect.element(option).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(screen.getByRole("button", { name: /2Question 2/ }));
+  await expect.element(screen.getByText("Choose for question 2")).toBeVisible();
 
   const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
   elsewhere.element().focus();
   await userEvent.keyboard("1");
   await act(() => vi.advanceTimersByTime(200));
-  await expect.element(screen.getByText("Choose for question 3")).toBeVisible();
+  await expect.element(option).toHaveAttribute("aria-pressed", "true");
+  await expect.element(screen.getByText("Choose for question 2")).toBeVisible();
   await expect.element(elsewhere).toHaveFocus();
 });
 
