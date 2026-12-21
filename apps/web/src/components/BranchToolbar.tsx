@@ -154,6 +154,8 @@ interface BranchToolbarProps {
   showBranchControls?: boolean;
   draftId?: DraftId;
   onEnvModeChange: (mode: EnvMode) => void;
+  onPromoteToWorktree?: (() => void) | undefined;
+  isPromotingToWorktree?: boolean;
   envMode: EnvMode;
   activeThreadBranchOverride?: string | null;
   onActiveThreadBranchOverrideChange?: (branch: string | null) => void;
@@ -225,6 +227,8 @@ interface RunContextSelectorProps {
   effectiveEnvMode: EnvMode;
   activeWorktreePath: string | null;
   onEnvModeChange: (mode: EnvMode) => void;
+  onPromoteToWorktree?: (() => void) | undefined;
+  isPromotingToWorktree: boolean;
   previousWorktreeLabel: string | null;
   previousWorktreeBranch: string | null;
   onUsePreviousWorktree: () => void;
@@ -250,6 +254,8 @@ const RunContextSelector = memo(function RunContextSelector({
   effectiveEnvMode: requestedEnvMode,
   activeWorktreePath,
   onEnvModeChange,
+  onPromoteToWorktree,
+  isPromotingToWorktree,
   previousWorktreeLabel,
   previousWorktreeBranch,
   onUsePreviousWorktree,
@@ -287,14 +293,28 @@ const RunContextSelector = memo(function RunContextSelector({
         ? resolveEnvModeLabel("worktree", m)
         : resolveCurrentWorkspaceLabel(activeWorktreePath, m);
   const isPanel = mode !== "toolbar";
-  const showMachineMenu = mode !== "workspace" && (showEnvironmentPicker || addTargets.length > 0);
+  const showMachineMenu =
+    !envLocked && mode !== "workspace" && (showEnvironmentPicker || addTargets.length > 0);
   const showWorkspaceMenu =
     mode !== "machine" && offersWorkspaceModes && (mode === "toolbar" || !forceNewWorktree);
+  const canPromoteWorkspace =
+    showWorkspaceMenu &&
+    !forceNewWorktree &&
+    envModeLocked &&
+    activeWorktreePath === null &&
+    onPromoteToWorktree !== undefined;
   const isLocked =
-    envLocked || (mode === "machine" ? !showMachineMenu : envModeLocked || !showWorkspaceMenu);
+    !canPromoteWorkspace &&
+    (envLocked || (mode === "machine" ? !showMachineMenu : envModeLocked || !showWorkspaceMenu));
+  const promotingLabel = gt`Moving to worktree…`;
+  const showPromotionProgress = mode !== "machine" && isPromotingToWorktree;
   const showEnvironmentIndicator = mode === "machine" || (mode === "toolbar" && showToolbarMachine);
   const machineLabel = autoEnvironmentLabel ?? activeEnvironment?.label ?? gt`Run on`;
-  const context = showEnvironmentIndicator ? machineLabel : workspaceLabel;
+  const context = showPromotionProgress
+    ? promotingLabel
+    : showEnvironmentIndicator
+      ? machineLabel
+      : workspaceLabel;
   const panelLabel = isPanel ? gt`Run context: ${{ context }}` : undefined;
   const workspacePath =
     forceNewWorktree || (effectiveEnvMode === "worktree" && !activeWorktreePath)
@@ -358,7 +378,9 @@ const RunContextSelector = memo(function RunContextSelector({
     <>
       {icon}
       <ComposerContextLabel displayMode={isPanel ? "panel" : "toolbar"}>
-        {showEnvironmentIndicator ? (
+        {showPromotionProgress ? (
+          promotingLabel
+        ) : showEnvironmentIndicator ? (
           <span dir={textDirection(machineLabel)}>{machineLabel}</span>
         ) : mode === "toolbar" ? (
           (autoEnvironmentLabel ?? workspaceLabel)
@@ -392,6 +414,7 @@ const RunContextSelector = memo(function RunContextSelector({
       <MenuTrigger
         render={isPanel ? <ThreadDetailsControl part="select" /> : <ComposerControl size="xs" />}
         className={isPanel ? undefined : "min-w-0 max-w-[48%] flex-initial justify-start"}
+        disabled={isPromotingToWorktree && canPromoteWorkspace}
         onContextMenu={handleContextMenu}
         onMouseDownCapture={
           isPanel
@@ -531,42 +554,64 @@ const RunContextSelector = memo(function RunContextSelector({
             <MenuGroupLabel>
               <T>Workspace</T>
             </MenuGroupLabel>
-            <MenuRadioGroup
-              value={effectiveEnvMode}
-              onValueChange={(value) => {
-                if (value === "previous-worktree") {
-                  onUsePreviousWorktree();
-                  return;
-                }
-                onEnvModeChange(value as EnvMode);
-              }}
-            >
-              <MenuRadioItem
-                disabled={envModeLocked || forceNewWorktree}
-                value="local"
-                closeOnClick
+            {canPromoteWorkspace ? (
+              <>
+                <MenuRadioGroup value="local">
+                  <MenuRadioItem disabled value="local">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <FolderIcon className="size-3 shrink-0" />
+                      <MiddleTruncate value={workspaceLabel} />
+                    </span>
+                  </MenuRadioItem>
+                </MenuRadioGroup>
+                <MenuSeparator />
+                <MenuItem disabled={isPromotingToWorktree} onClick={() => onPromoteToWorktree()}>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <FolderGit2Icon className="size-3 shrink-0" />
+                    <span className="min-w-0 truncate">
+                      {isPromotingToWorktree ? promotingLabel : gt`Move to new worktree`}
+                    </span>
+                  </span>
+                </MenuItem>
+              </>
+            ) : (
+              <MenuRadioGroup
+                value={effectiveEnvMode}
+                onValueChange={(value) => {
+                  if (value === "previous-worktree") {
+                    onUsePreviousWorktree();
+                    return;
+                  }
+                  onEnvModeChange(value as EnvMode);
+                }}
               >
-                <span className="flex min-w-0 items-center gap-1.5">
-                  {activeWorktreePath ? (
-                    <FolderGitIcon className="size-3" />
-                  ) : (
-                    <FolderIcon className="size-3" />
-                  )}
-                  <MiddleTruncate value={resolveCurrentWorkspaceLabel(activeWorktreePath, m)} />
-                </span>
-              </MenuRadioItem>
-              <MenuRadioItem disabled={envModeLocked} value="worktree" closeOnClick>
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <FolderGit2Icon className="size-3" />
-                  <span className="min-w-0 truncate">{resolveEnvModeLabel("worktree", m)}</span>
-                </span>
-              </MenuRadioItem>
-              {previousWorktreeLabel ? (
-                <MenuRadioItem disabled={envModeLocked} value="previous-worktree" closeOnClick>
-                  <PreviousWorktreeItemContent branch={previousWorktreeBranch} />
+                <MenuRadioItem
+                  disabled={envModeLocked || forceNewWorktree}
+                  value="local"
+                  closeOnClick
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    {activeWorktreePath ? (
+                      <FolderGitIcon className="size-3" />
+                    ) : (
+                      <FolderIcon className="size-3" />
+                    )}
+                    <MiddleTruncate value={resolveCurrentWorkspaceLabel(activeWorktreePath, m)} />
+                  </span>
                 </MenuRadioItem>
-              ) : null}
-            </MenuRadioGroup>
+                <MenuRadioItem disabled={envModeLocked} value="worktree" closeOnClick>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <FolderGit2Icon className="size-3" />
+                    <span className="min-w-0 truncate">{resolveEnvModeLabel("worktree", m)}</span>
+                  </span>
+                </MenuRadioItem>
+                {previousWorktreeLabel ? (
+                  <MenuRadioItem disabled={envModeLocked} value="previous-worktree" closeOnClick>
+                    <PreviousWorktreeItemContent branch={previousWorktreeBranch} />
+                  </MenuRadioItem>
+                ) : null}
+              </MenuRadioGroup>
+            )}
           </MenuGroup>
         ) : null}
       </MenuPopup>
@@ -751,6 +796,8 @@ export const BranchToolbar = memo(function BranchToolbar({
   showBranchControls = showGitControls,
   draftId,
   onEnvModeChange,
+  onPromoteToWorktree,
+  isPromotingToWorktree = false,
   envMode,
   activeThreadBranchOverride,
   onActiveThreadBranchOverrideChange,
@@ -863,6 +910,8 @@ export const BranchToolbar = memo(function BranchToolbar({
     effectiveEnvMode,
     activeWorktreePath,
     onEnvModeChange,
+    onPromoteToWorktree,
+    isPromotingToWorktree,
     previousWorktreeLabel,
     previousWorktreeBranch: previousWorktreeSeed?.branch ?? null,
     onUsePreviousWorktree,
@@ -962,6 +1011,8 @@ export const BranchToolbar = memo(function BranchToolbar({
               effectiveEnvMode={effectiveEnvMode}
               activeWorktreePath={activeWorktreePath}
               onEnvModeChange={onEnvModeChange}
+              onPromoteToWorktree={onPromoteToWorktree}
+              isPromotingToWorktree={isPromotingToWorktree}
               previousWorktreeLabel={previousWorktreeLabel}
               previousWorktreeBranch={previousWorktreeSeed?.branch ?? null}
               onUsePreviousWorktree={onUsePreviousWorktree}

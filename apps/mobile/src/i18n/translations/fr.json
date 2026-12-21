@@ -14811,5 +14811,12 @@
   "8e371011c030c973": ["+", ["percent"], " % dans ", ["duration"]],
   "69b9a667f6add019": ["Référence dans ", ["source"]],
   "469ec9fe2f08eedd": "Impossible de copier le fil en Markdown",
-  "2921a11be4c39f95": "Copier le fil en Markdown"
+  "2921a11be4c39f95": "Copier le fil en Markdown",
+  "6bd4c46bc29e6252": "Déplacer vers un nouveau worktree",
+  "2c1641c58c272c52": "Facultatif (généré automatiquement)",
+  "856887db7d2d43c8": "Isoler ce fil sur une nouvelle branche de worktree",
+  "52e6b006b1dede88": "Déplacement vers un worktree",
+  "3db70727fe49e7da": "Déplacé vers un nouveau worktree",
+  "1233bc04fbbaaf15": "Échec du déplacement vers un nouveau worktree",
+  "c7af90c204e2faee": "Échec du script de configuration."
 }

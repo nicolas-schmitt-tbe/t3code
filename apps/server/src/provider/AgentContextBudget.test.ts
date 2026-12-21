@@ -1,3 +1,4 @@
+import * as ThreadWorktreePromotionService from "../project/ThreadWorktreePromotionService.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
@@ -306,6 +307,7 @@ const layerPeersAndHandoff = Layer.mergeAll(
 ).pipe(Layer.provideMerge(layerPeerForwarding));
 
 const layerAdvertisedTools = McpHttpServer.layerTools.pipe(
+  Layer.provide(ThreadWorktreePromotionService.layer),
   Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
   Layer.provide(PullRequestSyncReactor.layer),
   Layer.provide(layerPeersAndHandoff),

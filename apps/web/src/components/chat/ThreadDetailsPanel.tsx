@@ -90,6 +90,8 @@ interface ThreadDetailsPanelProps extends Pick<
   onAutoEnvironment?: (() => void) | undefined;
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
   onEnvModeChange: (mode: EnvMode) => void;
+  onPromoteToWorktree?: (() => void) | undefined;
+  isPromotingToWorktree?: boolean;
   envMode: EnvMode;
   activeThreadBranchOverride?: string | null;
   onActiveThreadBranchOverrideChange?: (branch: string | null) => void;
@@ -154,6 +156,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
     isServerThread: props.isServerThread,
     ...(props.draftId ? { draftId: props.draftId } : {}),
     onEnvModeChange: props.onEnvModeChange,
+    ...(props.onPromoteToWorktree ? { onPromoteToWorktree: props.onPromoteToWorktree } : {}),
+    ...(props.isPromotingToWorktree !== undefined
+      ? { isPromotingToWorktree: props.isPromotingToWorktree }
+      : {}),
     startFromOrigin: props.startFromOrigin,
     onStartFromOriginChange: props.onStartFromOriginChange,
     envMode: props.envMode,

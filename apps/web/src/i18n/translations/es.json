@@ -24042,5 +24042,11 @@
   "563a0beb4a272ad9": "Carpeta compartida",
   "99780ba5bbe96ce0": "Carpeta compartida",
   "70cb92254f4a9642": "Junto a cada proyecto",
-  "097d07618e64477f": "worktree colocación junto a cada proyecto carpeta compartida"
+  "097d07618e64477f": "worktree colocación junto a cada proyecto carpeta compartida",
+  "4aac86fe315944c1": "Moviendo a worktree…",
+  "6bd4c46bc29e6252": "Mover a un nuevo worktree",
+  "3db70727fe49e7da": "Movido a un nuevo worktree",
+  "1233bc04fbbaaf15": "No se pudo mover a un nuevo worktree",
+  "4f86e8bdea30ccbe": "Error en el script de configuración del worktree",
+  "ab9142991cdd8544": "Se omitieron algunos repositorios"
 }

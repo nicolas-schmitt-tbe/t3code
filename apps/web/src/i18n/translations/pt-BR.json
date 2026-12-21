@@ -24051,5 +24051,11 @@
   "563a0beb4a272ad9": "Pasta compartilhada",
   "99780ba5bbe96ce0": "Pasta compartilhada",
   "70cb92254f4a9642": "Ao lado de cada projeto",
-  "097d07618e64477f": "posição do worktree ao lado de cada projeto pasta compartilhada"
+  "097d07618e64477f": "posição do worktree ao lado de cada projeto pasta compartilhada",
+  "4aac86fe315944c1": "Movendo para worktree…",
+  "6bd4c46bc29e6252": "Mover para novo worktree",
+  "3db70727fe49e7da": "Movido para novo worktree",
+  "1233bc04fbbaaf15": "Falha ao mover para novo worktree",
+  "4f86e8bdea30ccbe": "Falha no script de setup do worktree",
+  "ab9142991cdd8544": "Alguns repositórios foram omitidos"
 }

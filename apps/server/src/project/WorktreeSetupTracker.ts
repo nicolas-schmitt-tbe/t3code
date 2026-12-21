@@ -32,6 +32,12 @@ export class WorkspaceRetryStopped extends Context.Reference<Effect.Effect<boole
   { defaultValue: () => Effect.succeed(false) },
 ) {}
 
+/** Holds the caller took itself, which must not block its own workspace move. */
+export class OwnedWorkspaceHolds extends Context.Reference<number>(
+  "t3/project/WorktreeSetupTracker/OwnedWorkspaceHolds",
+  { defaultValue: () => 0 },
+) {}
+
 export class WorktreeSetupTracker extends Context.Service<
   WorktreeSetupTracker,
   {
@@ -351,7 +357,8 @@ export const make = Effect.gen(function* () {
       });
     });
 
-  const workspaceIsHeld = (threadId: ThreadId) => Effect.sync(() => workspaceHolds.has(threadId));
+  const workspaceIsHeld = (threadId: ThreadId) =>
+    Effect.map(OwnedWorkspaceHolds, (owned) => (workspaceHolds.get(threadId)?.count ?? 0) > owned);
 
   const awaitWorkspaceRelease = (threadId: ThreadId) =>
     Effect.suspend(() => {

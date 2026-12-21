@@ -25763,5 +25763,11 @@
   "563a0beb4a272ad9": "Folder współdzielony",
   "99780ba5bbe96ce0": "Folder współdzielony",
   "70cb92254f4a9642": "Obok każdego projektu",
-  "097d07618e64477f": "worktree umieszczenie obok każdego projektu folder współdzielony"
+  "097d07618e64477f": "worktree umieszczenie obok każdego projektu folder współdzielony",
+  "4aac86fe315944c1": "Przenoszenie do worktree…",
+  "6bd4c46bc29e6252": "Przenieś do nowego worktree",
+  "3db70727fe49e7da": "Przeniesiono do nowego worktree",
+  "1233bc04fbbaaf15": "Nie udało się przenieść do nowego worktree",
+  "4f86e8bdea30ccbe": "Skrypt konfiguracji worktree zakończył się błędem",
+  "ab9142991cdd8544": "Pominięto niektóre repozytoria"
 }

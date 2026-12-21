@@ -24108,5 +24108,11 @@
   "563a0beb4a272ad9": "Gemeinsamer Ordner",
   "99780ba5bbe96ce0": "Gemeinsamer Ordner",
   "70cb92254f4a9642": "Neben jedem Projekt",
-  "097d07618e64477f": "worktree ablageort neben jedem projekt gemeinsamer ordner"
+  "097d07618e64477f": "worktree ablageort neben jedem projekt gemeinsamer ordner",
+  "4aac86fe315944c1": "In Worktree wird verschoben…",
+  "6bd4c46bc29e6252": "In neuen Worktree verschieben",
+  "3db70727fe49e7da": "In neuen Worktree verschoben",
+  "1233bc04fbbaaf15": "Verschieben in neuen Worktree fehlgeschlagen",
+  "4f86e8bdea30ccbe": "Worktree-Setup-Skript fehlgeschlagen",
+  "ab9142991cdd8544": "Einige Repositorys wurden ausgelassen"
 }

@@ -15882,5 +15882,12 @@
   "8e371011c030c973": ["+", ["percent"], "% za ", ["duration"]],
   "69b9a667f6add019": ["Odwołanie w ", ["source"]],
   "469ec9fe2f08eedd": "Nie udało się skopiować wątku jako Markdown",
-  "2921a11be4c39f95": "Kopiuj wątek jako Markdown"
+  "2921a11be4c39f95": "Kopiuj wątek jako Markdown",
+  "6bd4c46bc29e6252": "Przenieś do nowego worktree",
+  "2c1641c58c272c52": "Opcjonalnie (generowane automatycznie)",
+  "856887db7d2d43c8": "Odizoluj ten wątek na nowej gałęzi worktree",
+  "52e6b006b1dede88": "Przenoszenie do worktree",
+  "3db70727fe49e7da": "Przeniesiono do nowego worktree",
+  "1233bc04fbbaaf15": "Nie udało się przenieść do nowego worktree",
+  "c7af90c204e2faee": "Skrypt konfiguracji zakończył się błędem."
 }

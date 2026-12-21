@@ -23869,5 +23869,11 @@
   "563a0beb4a272ad9": "Delad mapp",
   "99780ba5bbe96ce0": "Delad mapp",
   "70cb92254f4a9642": "Bredvid varje projekt",
-  "097d07618e64477f": "worktree placering bredvid varje projekt delad mapp"
+  "097d07618e64477f": "worktree placering bredvid varje projekt delad mapp",
+  "4aac86fe315944c1": "Flyttar till worktree…",
+  "6bd4c46bc29e6252": "Flytta till ny worktree",
+  "3db70727fe49e7da": "Flyttad till ny worktree",
+  "1233bc04fbbaaf15": "Kunde inte flytta till ny worktree",
+  "4f86e8bdea30ccbe": "Konfigurationsskriptet för worktree misslyckades",
+  "ab9142991cdd8544": "Vissa repon utelämnades"
 }

@@ -1,3 +1,5 @@
+import * as ThreadWorktreePromotionService from "../../../project/ThreadWorktreePromotionService.ts";
+import * as PromotionTracker from "../../../project/WorktreeSetupTracker.ts";
 // `t3_worktree_handoff` through its real access declaration, the real WorktreeMcpService,
 // the real TaskFolders, real ProjectService, and real ThreadManagement over real Git.
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -187,6 +189,8 @@ const handoffFrom = <A, E>(
     Layer.provide(layerWithSetupRecorder),
   );
   const layerWorktree = WorktreeMcpService.layer.pipe(
+    Layer.provideMerge(ThreadWorktreePromotionService.layer),
+    Layer.provide(PromotionTracker.layer),
     Layer.provideMerge(layerVcsStatusBroadcaster),
     Layer.provideMerge(layerWithSetupRecorder),
     Layer.provideMerge(Layer.succeed(McpInvocationContext.McpInvocationContext, scope)),

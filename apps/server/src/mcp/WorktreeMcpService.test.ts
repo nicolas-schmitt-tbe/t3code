@@ -1,3 +1,5 @@
+import * as ThreadWorktreePromotionService from "../project/ThreadWorktreePromotionService.ts";
+import * as PromotionTracker from "../project/WorktreeSetupTracker.ts";
 import { describe, expect, it, vi } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -356,6 +358,8 @@ const makeHarness = (options: HarnessOptions = {}) => {
   );
 
   const layer = WorktreeMcpService.layer.pipe(
+    Layer.provideMerge(ThreadWorktreePromotionService.layer),
+    Layer.provide(PromotionTracker.layer),
     Layer.provide(layerSeed),
     Layer.provide(layerWrappedThreads),
     Layer.provide(layerWrappedGit),

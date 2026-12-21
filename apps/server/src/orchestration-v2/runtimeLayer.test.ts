@@ -35,6 +35,7 @@ import {
   ComposerContextId,
   EnvironmentId,
   EventId,
+  GitRefName,
   MessageId,
   NodeId,
   RuntimeRequestId,
@@ -86,6 +87,7 @@ import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as VcsDriverRegistry from "../vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
+import * as TaskFolders from "../workspace/TaskFolders.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as LegacyV1ThreadImporter from "./legacy/LegacyV1ThreadImporter.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -106,6 +108,11 @@ import { shellStreamItemFromThreadShell } from "./ShellStream.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
+import * as ThreadWorktreePromotionService from "../project/ThreadWorktreePromotionService.ts";
+import * as WorktreeSetup from "../project/WorktreeSetupTracker.ts";
+import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
+import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
+import * as HostPowerMonitor from "../background/HostPowerMonitor.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
@@ -5081,6 +5088,52 @@ const layerScratchPromotionTest = ThreadWorkspaceService.layer.pipe(
       createNamedProject: () => Effect.die("unused createNamedProject"),
     }),
   ),
+  Layer.provide(
+    ThreadWorktreePromotionService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.effect(
+            TaskFolders.TaskFolders,
+            Effect.map(TaskFolders.TaskFolders, (real) =>
+              TaskFolders.TaskFolders.of({ ...real, plan: () => Effect.succeed(null) }),
+            ),
+          ),
+          Layer.effect(
+            GitWorkflow.GitWorkflowService,
+            Effect.map(GitWorkflow.GitWorkflowService, (real) =>
+              GitWorkflow.GitWorkflowService.of({
+                ...real,
+                localStatus: () =>
+                  Effect.succeed({
+                    isRepo: true,
+                    hasPrimaryRemote: false,
+                    isDefaultRef: true,
+                    refName: "main",
+                    hasWorkingTreeChanges: false,
+                    workingTree: { files: [], insertions: 0, deletions: 0 },
+                  }),
+                listLocalBranchNames: () => Effect.succeed(["main"]),
+                createWorktree: ({ newRefName }) =>
+                  Effect.succeed({
+                    worktree: {
+                      path: `/worktrees/${newRefName}`,
+                      refName: GitRefName.make(newRefName ?? "main"),
+                    },
+                  }),
+                removeWorktree: () => Effect.void,
+              }),
+            ),
+          ),
+        ).pipe(Layer.provide(layerGitWorkflowTest)),
+      ),
+    ),
+  ),
+  Layer.provide(WorktreeSetup.layer),
+  Layer.provide(VcsStatusBroadcaster.layer),
+  Layer.provide(BackgroundPolicy.layer),
+  Layer.provide(Layer.effect(HostPowerMonitor.HostPowerMonitor, HostPowerMonitor.make())),
+  Layer.provide(ServerSettings.layerTest()),
+  Layer.provide(layerGitWorkflowTest),
   Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
   Layer.provideMerge(layerProjectDeletionTest),
 );
@@ -5098,7 +5151,11 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
         workspaceRoot: SCRATCH_ROOT,
       });
     }
-    const createThread = (suffix: string, worktreePath: string) =>
+    const createThread = (
+      suffix: string,
+      worktreePath: string | null,
+      projectId = SCRATCH_PROJECT_ID,
+    ) =>
       orchestrator
         .dispatch({
           type: "thread.create",
@@ -5106,7 +5163,7 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
           creationSource: "web",
           commandId: CommandId.make(`promotion-${name}-${suffix}-create`),
           threadId: ThreadId.make(`promotion-${name}-${suffix}`),
-          projectId: SCRATCH_PROJECT_ID,
+          projectId,
           title: `${name} ${suffix}`,
           modelSelection,
           runtimeMode: "full-access",
@@ -5439,6 +5496,130 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
       assert.equal((yield* root).workspaceRoot, replacement);
       assert.isUndefined(yield* session);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect("moves an idle local thread into a new worktree", () =>
+    Effect.gen(function* () {
+      const workspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+      const projects = yield* ProjectService.ProjectService;
+      const tracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
+      const { folder, createThread } = yield* setup("promote-idle");
+      const projectId = ProjectId.make("promote-idle-project");
+      yield* projects.create({
+        commandId: CommandId.make("promote-idle-project-create"),
+        projectId,
+        title: "Promotion",
+        workspaceRoot: folder,
+      });
+      const threadId = yield* createThread("local", null, projectId);
+
+      const release = yield* tracker.holdWorkspace(threadId);
+      const held = yield* workspace
+        .promoteToWorktree({ threadId, branch: GitRefName.make("feature/held") })
+        .pipe(Effect.flip);
+      assert.match(held.message, /Finish or stop/);
+      yield* release;
+
+      const moved = yield* workspace.promoteToWorktree({
+        threadId,
+        branch: GitRefName.make("feature/idle"),
+        startFromOrigin: false,
+      });
+      const shell = yield* shellOf(threadId);
+      assert.equal(moved.worktreePath, "/worktrees/feature/idle");
+      assert.equal(shell?.worktreePath, moved.worktreePath);
+      assert.equal(shell?.branch, "feature/idle");
+      assert.isFalse(yield* tracker.workspaceIsHeld(threadId));
+    }),
+  );
+
+  it.effect(
+    "rejects promoteToWorktree for scratch threads and enforces expectedIdle atomically",
+    () =>
+      Effect.gen(function* () {
+        const workspace = yield* ThreadWorkspaceService.ThreadWorkspaceService;
+        const projects = yield* ProjectService.ProjectService;
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const { folder, createThread } = yield* setup("promote-worktree-guard");
+        const scratchThreadId = yield* createThread("scratch", `${folder}/scratch`);
+
+        const scratchError = yield* workspace
+          .promoteToWorktree({ threadId: scratchThreadId })
+          .pipe(Effect.flip);
+        assert.match(scratchError.message, /No project threads cannot be moved to a worktree/);
+
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make("promote-worktree-guard-msg"),
+          threadId: scratchThreadId,
+          messageId: MessageId.make("promote-worktree-guard-msg-1"),
+          text: "Still working",
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type: "start_immediately" },
+          createdBy: "user",
+          creationSource: "web",
+        });
+        const busyError = yield* orchestrator
+          .dispatch({
+            type: "thread.metadata.update",
+            commandId: CommandId.make("promote-worktree-guard-update"),
+            threadId: scratchThreadId,
+            branch: "t3/12345678",
+            worktreePath: "/tmp/other-worktree",
+            expectedWorktreePath: `${folder}/scratch`,
+            expectedIdle: true,
+          })
+          .pipe(Effect.flip);
+        assert.match(String(busyError.cause), /Finish or stop the thread's current work/);
+
+        const projectId = ProjectId.make("promote-worktree-guard-project");
+        yield* projects.create({
+          commandId: CommandId.make("promote-worktree-guard-project-create"),
+          projectId,
+          title: "Promotion Guard Project",
+          workspaceRoot: `${folder}/project`,
+        });
+        const archivedThreadId = yield* createThread("archived", null, projectId);
+        yield* orchestrator.dispatch({
+          type: "thread.archive",
+          commandId: CommandId.make("promote-worktree-guard-archived-archive"),
+          threadId: archivedThreadId,
+        });
+        const archivedError = yield* orchestrator
+          .dispatch({
+            type: "thread.metadata.update",
+            commandId: CommandId.make("promote-worktree-guard-archived-update"),
+            threadId: archivedThreadId,
+            branch: "t3/archived",
+            worktreePath: "/tmp/archived-worktree",
+            expectedWorktreePath: null,
+          })
+          .pipe(Effect.flip);
+        assert.match(String(archivedError.cause), /Archived threads cannot be moved to a worktree/);
+
+        const archivedProjectThreadId = yield* createThread("archived-project", null, projectId);
+        yield* projects.update({
+          commandId: CommandId.make("promote-worktree-guard-project-archive"),
+          projectId,
+          archived: true,
+        });
+        const archivedProjectError = yield* orchestrator
+          .dispatch({
+            type: "thread.metadata.update",
+            commandId: CommandId.make("promote-worktree-guard-archived-project-update"),
+            threadId: archivedProjectThreadId,
+            branch: "t3/archived-project",
+            worktreePath: "/tmp/archived-project-worktree",
+            expectedWorktreePath: null,
+            expectedIdle: true,
+          })
+          .pipe(Effect.flip);
+        assert.match(
+          String(archivedProjectError.cause),
+          /Archived projects cannot create new worktrees/,
+        );
+      }),
   );
 });
 
