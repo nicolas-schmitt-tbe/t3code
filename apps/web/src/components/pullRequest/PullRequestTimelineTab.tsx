@@ -632,18 +632,23 @@ function ReviewThreadEvent({
             }
           />
           {thread.replies.length > 0 ? (
-            <div className="ml-2 space-y-1 border-l border-border/60 pl-3">
+            <div className="ml-2 space-y-1">
               {thread.replies.map((reply) => (
-                <ConversationCard
-                  key={reply.id}
-                  event={reply}
-                  editable={editable.get(reply.id) ?? null}
-                  cwd={cwd}
-                  onOpen={onOpen}
-                  reactions={reactions}
-                  showPath={false}
-                  reply
-                />
+                <div key={reply.id} className="grid grid-cols-[auto_minmax(0,1fr)]">
+                  <div className="flex flex-col items-center gap-1 pt-1">
+                    <PullRequestActorAvatar actor={reply.actor} className="size-6" />
+                    <div className="w-px flex-1 bg-border/60" />
+                  </div>
+                  <ConversationCard
+                    event={reply}
+                    editable={editable.get(reply.id) ?? null}
+                    cwd={cwd}
+                    onOpen={onOpen}
+                    reactions={reactions}
+                    showPath={false}
+                    reply
+                  />
+                </div>
               ))}
             </div>
           ) : null}
