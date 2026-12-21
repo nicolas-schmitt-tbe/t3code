@@ -71,6 +71,7 @@ import {
   type OrchestrationV2StoredEvent,
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
+  type OrchestrationV2ThreadForkSourcePoint,
   type OrchestrationV2TurnItem,
   latestProviderTurnForAttempt,
   liveQuestionRequestIds,
@@ -267,6 +268,7 @@ import {
 import {
   forkableSourceRunStatusError,
   isForkableSourceRunStatus,
+  PreparedForkWorktree,
   ThreadForkServiceV2,
 } from "./ThreadForkService.ts";
 import { canShareGroup, newGroupFor } from "./threadGroups.ts";
@@ -1543,12 +1545,11 @@ function latestStableRun(
   );
 }
 
+type ThreadForkCommand = Extract<OrchestrationV2Command, { readonly type: "thread.fork" }>;
+
 function runForSourcePoint(
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "checkpoints">,
-  sourcePoint: Extract<
-    OrchestrationV2Command,
-    { readonly type: "thread.fork" | "thread.merge_back" }
-  >["sourcePoint"],
+  sourcePoint: OrchestrationV2ThreadForkSourcePoint,
 ): OrchestrationV2Run | null {
   switch (sourcePoint.type) {
     case "latest_stable":
@@ -7308,22 +7309,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     });
   });
 
-  const dispatchThreadFork = Effect.fn("orchestrationV2.dispatch.threadFork")(function* (
-    command: Extract<OrchestrationV2Command, { readonly type: "thread.fork" }>,
-    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+  /** The source a fork copies, once every rule about it holds. */
+  const readForkSource = Effect.fn("Orchestrator.readForkSource")(function* (
+    command: ThreadForkCommand,
   ) {
+    const isolated = command.sourcePoint.type === "worktree";
+    const sourcePoint =
+      command.sourcePoint.type === "worktree" ? command.sourcePoint.from : command.sourcePoint;
     yield* Effect.annotateCurrentSpan({
       "orchestration_v2.command_id": command.commandId,
       "orchestration_v2.command_type": command.type,
       "orchestration_v2.source_thread_id": command.sourceThreadId,
       "orchestration_v2.target_thread_id": command.targetThreadId,
-      "orchestration_v2.source_point_type": command.sourcePoint.type,
+      "orchestration_v2.source_point_type": sourcePoint.type,
     });
 
     const sourceProjection = yield* projectionStore
       .getThreadRecords(command.sourceThreadId, [
         "runs",
-        ...(command.sourcePoint.type === "checkpoint" ? (["checkpoints"] as const) : []),
+        ...(sourcePoint.type === "checkpoint" ? (["checkpoints"] as const) : []),
         "providerThreads",
         "providerTurns",
         "attempts",
@@ -7339,7 +7343,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
     // Read under the source's lock; validate the modes copied here, not an earlier read.
     yield* refuseAboveDispatchModeLimit(command, command.sourceThreadId, sourceProjection.thread);
-    const sourceRun = runForSourcePoint(sourceProjection, command.sourcePoint);
+    const sourceRun = runForSourcePoint(sourceProjection, sourcePoint);
     const sourceDeleted = sourceProjection.thread.deletedAt !== null;
     // A live fork still shows its deleted source's responses, so they can be forked from there.
     if (
@@ -7362,7 +7366,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
     }
     if (
-      command.sideChat === true &&
+      (command.sideChat === true || isolated) &&
       (orchestrationV2WorktreePending(
         sourceProjection.thread.worktreePath,
         sourceProjection.runs,
@@ -7376,7 +7380,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Thread ${command.sourceThreadId} ${workspaceStatus}. Start the side chat once its worktree is set up.`,
+        cause: `Thread ${command.sourceThreadId} ${workspaceStatus}. Try again once its worktree is set up.`,
       });
     }
     if ((yield* findThread(command.targetThreadId)) !== null) {
@@ -7389,12 +7393,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // A side chat may open during the parent's first turn; it starts from a digest instead.
     if (
       sourceRun === null &&
-      !(command.sideChat === true && command.sourcePoint.type === "latest_stable")
+      !(command.sideChat === true && sourcePoint.type === "latest_stable")
     ) {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `No stable source run was found for fork source ${command.sourcePoint.type}.`,
+        cause: `No stable source run was found for fork source ${sourcePoint.type}.`,
       });
     }
     if (sourceRun !== null && !isForkableSourceRunStatus(sourceRun.status)) {
@@ -7402,6 +7406,41 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandId: command.commandId,
         commandType: command.type,
         cause: forkableSourceRunStatusError(sourceRun),
+      });
+    }
+    let workspaceRoot: string | undefined;
+    if (isolated) {
+      const project = yield* projects
+        .get(sourceProjection.thread.projectId)
+        .pipe(mapDispatchError(command));
+      workspaceRoot = Option.getOrUndefined(project)?.workspaceRoot;
+      if (command.sideChat || !workspaceRoot) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "An isolated fork requires a project checkout and cannot be a side chat.",
+        });
+      }
+    }
+    return { sourceProjection, sourceRun, sourceDeleted, workspaceRoot };
+  });
+
+  const dispatchThreadFork = Effect.fn("orchestrationV2.dispatch.threadFork")(function* (
+    command: ThreadForkCommand,
+    events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+  ) {
+    // Read under the source's lock; an isolated fork's earlier read may be out of date.
+    const { sourceProjection, sourceRun, sourceDeleted, workspaceRoot } =
+      yield* readForkSource(command);
+    const worktree = yield* PreparedForkWorktree;
+    if (
+      workspaceRoot !== undefined &&
+      worktree?.sourceCwd !== (sourceProjection.thread.worktreePath ?? workspaceRoot)
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `Thread ${command.sourceThreadId} moved to another checkout while its fork was being created. Try again.`,
       });
     }
     const sourceProviderThread =
@@ -7430,6 +7469,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const { targetThread, transfer } = yield* threadForkService
       .plan({
         sourceProjection,
+        ...(worktree === null ? {} : { worktree }),
         sourceRun,
         sourceProviderThread,
         sourceTokenUsage:
@@ -20016,12 +20056,64 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     );
 
   // dispatchCommandWithReceipt owns the dispatch span; this wrapper selects the thread locks.
+  /**
+   * Creates an isolated fork's worktree before the fork takes its locks: a checkout can run for
+   * minutes, and the source's Stop and every thread deletion wait on them.
+   */
+  const withForkWorktree = Effect.fn("Orchestrator.withForkWorktree")(function* <A, E, R>(
+    command: ThreadForkCommand,
+    dispatch: Effect.Effect<A, E, R>,
+  ) {
+    const receipt = yield* commandReceipts
+      .getByCommandId(command.commandId)
+      .pipe(mapDispatchError(command));
+    if (Option.isSome(receipt)) return yield* dispatch;
+    // A refused source creates nothing; the dispatch reads it again and records the reason.
+    const source = yield* Effect.option(readForkSource(command));
+    if (Option.isNone(source) || source.value.workspaceRoot === undefined) return yield* dispatch;
+    const { sourceProjection, workspaceRoot } = source.value;
+    return yield* Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function* () {
+        const worktree = yield* restore(
+          threadForkService.createWorktree({
+            source: sourceProjection.thread,
+            workspaceRoot,
+            createdBy: command.createdBy,
+          }),
+        ).pipe(mapDispatchError(command));
+        return yield* restore(
+          dispatch.pipe(Effect.provideService(PreparedForkWorktree, worktree)),
+        ).pipe(
+          // A failed or repeated command leaves the target without this worktree. When that cannot
+          // be read, the worktree stays: the commit may have landed.
+          Effect.onExit(() =>
+            findThread(command.targetThreadId).pipe(
+              Effect.flatMap((target) =>
+                target?.worktreePath === worktree.path
+                  ? Effect.void
+                  : threadForkService.removeWorktree({ workspaceRoot, worktree }),
+              ),
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Could not check a fork's worktree", {
+                  worktreePath: worktree.path,
+                  cause,
+                }),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  });
+
   const dispatchWithReceipt = Effect.fnUntraced(function* (command: DispatchCommand) {
     // The latest stable run is the one with a checkpoint. Wait for a just-completed run's capture,
     // outside the locks its commit takes, so a fork right after a turn starts from that turn.
     if (
       (command.type === "thread.fork" || command.type === "thread.merge_back") &&
-      command.sourcePoint.type === "latest_stable"
+      (command.sourcePoint.type === "latest_stable" ||
+        (command.sourcePoint.type === "worktree" &&
+          command.sourcePoint.from.type === "latest_stable"))
     ) {
       yield* awaitLatestRunCapture(command.sourceThreadId);
     }
@@ -20058,8 +20150,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         (command.sideChat === true && source.lineage.sideChat === true);
       if (skipsSourceLock) return yield* dispatch;
       const locked = threadDispatch.withLock(command.sourceThreadId, dispatch);
+      if (command.sideChat === true) return yield* locked;
       // A deleted source keeps its files only for its live forks, so none may be deleted meanwhile.
-      return yield* command.sideChat === true ? locked : threadDispatch.withDeletionLock(locked);
+      const fork = threadDispatch.withDeletionLock(locked);
+      return yield* command.sourcePoint.type === "worktree"
+        ? withForkWorktree(command, fork)
+        : fork;
     }
     if (
       command.type === "thread.delete" ||

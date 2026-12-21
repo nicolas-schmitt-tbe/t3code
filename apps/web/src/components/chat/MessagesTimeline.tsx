@@ -342,6 +342,7 @@ interface MessagesTimelineProps {
   } | null;
   workflowOpening?: WorkflowOpening | null;
   onForkFromRun?: (input: {
+    readonly newWorktree?: boolean;
     readonly sourceThreadId: ThreadId;
     readonly runId: RunId;
   }) => Promise<void>;

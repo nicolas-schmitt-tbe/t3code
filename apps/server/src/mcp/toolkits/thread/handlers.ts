@@ -284,7 +284,9 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
               commandId,
               sourceThreadId: projection.thread.id,
               targetThreadId,
-              sourcePoint,
+              sourcePoint: input.newWorktree
+                ? { type: "worktree", from: sourcePoint }
+                : sourcePoint,
               ...(title === undefined ? {} : { title }),
               createdBy: "agent",
               creationSource: "mcp",

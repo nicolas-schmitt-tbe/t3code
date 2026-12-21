@@ -250,7 +250,7 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
       layerProviderSessionManagerProvided,
       ProviderSwitchService.layer,
       layerRunExecutionServiceProvided,
-      ThreadForkService.layer,
+      ThreadForkService.layerWithWorktrees.pipe(Layer.provide(GitVcsDriver.layer)),
     ),
   ),
 );
