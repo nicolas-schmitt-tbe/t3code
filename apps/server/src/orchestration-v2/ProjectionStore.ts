@@ -9387,13 +9387,11 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               AND attempt.thread_id = ${threadId}`,
               sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_checkpoints
             WHERE thread_id = ${threadId} AND status <> 'stale'
-              -- Baselines carry no app run ordinal; theirs is the run's ordinal.
-              AND ((scope_id = ${scope.id}
-                  AND COALESCE(app_run_ordinal, ordinal_within_scope) > ${targetOrdinal})
-                -- Repository checkpoints carry no app run ordinal; theirs is the run's ordinal.
-                OR (ordinal_within_scope > ${targetOrdinal} AND scope_id IN (
-                  SELECT scope_id FROM orchestration_v2_projection_checkpoint_scopes
-                  WHERE thread_id = ${threadId} AND kind = 'manual')))
+              -- A conversation rewind discards later turns in every checkout the thread visited.
+              AND COALESCE(app_run_ordinal, ordinal_within_scope) > ${targetOrdinal}
+              AND scope_id IN (
+                SELECT scope_id FROM orchestration_v2_projection_checkpoint_scopes
+                WHERE thread_id = ${threadId} AND kind IN ('root_run', 'manual'))
             ORDER BY scope_id = ${scope.id} DESC, scope_id ASC, ordinal_within_scope ASC`,
             ]);
             const targetAttempt = (yield* decodeRollbackTargetAttempts(attemptRows))[0];

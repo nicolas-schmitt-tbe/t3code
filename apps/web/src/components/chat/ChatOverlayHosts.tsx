@@ -228,6 +228,9 @@ export function RevertConfirmHost(props: {
   const pending = useThreadOverlay(revertConfirmAtom, props.threadKey);
   const checkpoint =
     pending === null ? undefined : findRevertCheckpoint(props.projection, pending.turnCount);
+  const checkpointCwd = props.projection?.checkpointScopes.find(
+    (scope) => scope.id === checkpoint?.scopeId,
+  )?.cwd;
   // Only a missing snapshot depends on the task folder: its repositories may still restore.
   const taskFolderQuery = useEnvironmentQuery(
     checkpoint?.status === "missing" && props.taskFolderPath !== null
@@ -239,7 +242,9 @@ export function RevertConfirmHost(props: {
   );
   const fileRestore =
     // The server refuses file restore outside an isolated worktree.
-    props.projection === null || props.worktreePath === null
+    props.projection === null ||
+    props.worktreePath === null ||
+    (checkpointCwd !== undefined && checkpointCwd !== props.worktreePath)
       ? null
       : rewindFileRestore({
           projection: props.projection,

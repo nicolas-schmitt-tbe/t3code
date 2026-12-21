@@ -38,7 +38,6 @@ import { CHECKPOINT_REFS_PREFIX } from "../vcs/VcsDriver.ts";
 import { isWithinRoot } from "../workspace/KnownWorkspaces.ts";
 import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 
-const ROOT_CHECKPOINT_SCOPE_NAME = "root";
 // The provider turn waits on the baseline, so a workspace too slow for this starts without one.
 // It bounds a copy and the snapshot each; waiting on the lock lets a capture finish the same ref.
 const BASELINE_CAPTURE_BUDGET = "5 seconds";
@@ -273,7 +272,7 @@ export interface CheckpointServiceV2Shape {
     readonly scopes: ReadonlyArray<Pick<OrchestrationV2CheckpointScope, "id" | "cwd">>;
   }) => Effect.Effect<void, CheckpointServiceV2Error>;
   readonly deleteStaleRefs: (input: {
-    readonly scope: OrchestrationV2CheckpointScope;
+    readonly scope: Pick<OrchestrationV2CheckpointScope, "id" | "cwd">;
     readonly checkpoints: ReadonlyArray<OrchestrationV2Checkpoint>;
   }) => Effect.Effect<void, CheckpointServiceV2Error>;
   /**
@@ -331,7 +330,8 @@ const makeRootRunScope = Effect.fn("CheckpointService.makeRootRunScope")(functio
 }) {
   const scopeId = yield* input.idAllocator.allocate.checkpointScope({
     threadId: input.threadId,
-    name: ROOT_CHECKPOINT_SCOPE_NAME,
+    // Linked worktrees share Git refs but must never share rollback baselines.
+    name: `root:${input.cwd}`,
   });
   return {
     id: scopeId,
@@ -1076,7 +1076,7 @@ export const layer: Layer.Layer<
               idAllocator.allocate
                 .checkpointScope({
                   threadId: input.rootScope.threadId,
-                  name: `repository:${folder.repositoryPath ?? folder.path}`,
+                  name: `repository:${folder.path}`,
                 })
                 .pipe(
                   Effect.map(

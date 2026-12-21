@@ -27,8 +27,19 @@ export function findRevertCheckpoint(
 ) {
   if (projection == null || turnCount === undefined) return undefined;
   const repositories = repositoryCheckpointScopeIds(projection.checkpointScopes);
+  // A later checkout also materializes ordinal zero, often as a missing snapshot.
+  const startScope =
+    turnCount === 0
+      ? projection.checkpoints.findLast(
+          (checkpoint) =>
+            checkpoint.appRunOrdinal === 1 &&
+            checkpoint.status !== "stale" &&
+            !repositories.has(checkpoint.scopeId),
+        )?.scopeId
+      : undefined;
   return projection.checkpoints.findLast(
     (checkpoint) =>
+      (startScope === undefined || checkpoint.scopeId === startScope) &&
       !repositories.has(checkpoint.scopeId) &&
       checkpoint.status !== "stale" &&
       (checkpoint.appRunOrdinal === turnCount ||
