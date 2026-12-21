@@ -330,6 +330,25 @@ describe("source file focus", () => {
     await userEvent.keyboard("x");
     await vi.waitFor(() => expect(deepActiveElement()?.textContent).toContain("xconst server"));
 
+    const save = new KeyboardEvent("keydown", {
+      key: "s",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+    });
+    deepActiveElement()!.dispatchEvent(save);
+    expect(save.defaultPrevented).toBe(true);
+    expect(state.writeFile).toHaveBeenCalledWith({
+      environmentId,
+      input: {
+        cwd: "/workspace",
+        relativePath: "server.ts",
+        contents: "xconst server = 1;\n",
+        ifRevisions: [],
+      },
+    });
+
     (deepActiveElement() as HTMLElement).blur();
     expect(focus.focus("panel", false)).toBe(true);
     await vi.waitFor(editorHasFocus);
@@ -406,7 +425,11 @@ describe("source file focus", () => {
 
     await vi.waitFor(() => expect(editor()?.getAttribute("contenteditable")).toBe("true"));
     await userEvent.click(editor()!);
-    await userEvent.keyboard("{Control>}{Home}{/Control}x");
+    await userEvent.keyboard(
+      isMacPlatform(navigator.platform)
+        ? "{Meta>}{ArrowUp}{/Meta}x"
+        : "{Control>}{Home}{/Control}x",
+    );
     await vi.waitFor(() => expect(editor()?.textContent).toContain("xconst server"));
     expect(state.optimistic?.contents).toContain("xconst server");
     await userEvent.keyboard(

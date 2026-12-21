@@ -2,6 +2,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
 import {
   DownloadIcon,
+  SaveIcon,
   CopyIcon,
   CheckIcon,
   Code2Icon,
@@ -171,6 +172,8 @@ import {
   changeFileSaveSession,
   dropFileDraft,
   saveOverChangedFile,
+  flushFileSaveSession,
+  handleFileSaveShortcut,
   useFileSaveSession,
 } from "./fileSaveSessions";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
@@ -1845,7 +1848,11 @@ function FilePreviewPanelContent({
   const downloadFile = useFileDownload(environmentId);
   // PDFs, large text, and binary or document files render their own Save button.
   const rendersOwnSave = isPdf || showsLargeText || rendersDocumentPreview;
-  const handleSave =
+  const saveTarget =
+    mayOpenEditor && file.data && previewPath && !attachment
+      ? { environmentId, cwd, relativePath: previewPath }
+      : null;
+  const handleDownload =
     downloadFile && previewPath !== null && absolutePath !== null && !rendersOwnSave
       ? () => downloadFile(cwd, absolutePath)
       : null;
@@ -2060,8 +2067,22 @@ function FilePreviewPanelContent({
               <Globe2 className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
-          {handleSave ? (
-            <FileSurfaceAction label={gt`Save file`} onPress={handleSave}>
+          {saveTarget ? (
+            <FileSurfaceAction
+              label={selectedFilePending ? gt`Save file` : gt`Saved`}
+              disabled={!selectedFilePending}
+              focusableWhenDisabled
+              onPress={() => flushFileSaveSession(saveTarget)}
+            >
+              {selectedFilePending ? (
+                <SaveIcon className="size-3.5" />
+              ) : (
+                <CheckIcon className="size-3.5" />
+              )}
+            </FileSurfaceAction>
+          ) : null}
+          {handleDownload ? (
+            <FileSurfaceAction label={gt`Download`} onPress={handleDownload}>
               <DownloadIcon className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
@@ -2138,6 +2159,9 @@ function FilePreviewPanelContent({
         )}
       >
         <div
+          onKeyDownCapture={(event) => {
+            if (saveTarget) handleFileSaveShortcut(event.nativeEvent, saveTarget);
+          }}
           className={cn(
             "min-w-0 flex-1 flex-col overflow-hidden",
             previewPath

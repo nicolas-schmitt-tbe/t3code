@@ -172,6 +172,9 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
   return {
     /** Holds the file's session open until the returned release runs. */
     acquire,
+    flush(target: FileSaveTarget) {
+      sessions.get(fileSaveKey(target))?.coordinator.flush();
+    },
     /** Edits for a file nobody holds open are dropped, so retired editors stay inert. */
     change(target: FileSaveTarget, contents: string): void {
       const session = sessions.get(fileSaveKey(target));
@@ -291,12 +294,16 @@ const fileSaveSessions = createFileSaveSessions({
 
 /** Holds the file's save session while the surface is mounted; the last surface to leave flushes. */
 export function useFileSaveSession(
-  { environmentId, cwd, relativePath }: FileSaveTarget,
+  target: FileSaveTarget | null,
   onPendingChange: FilePendingListener,
 ): void {
+  const { environmentId, cwd, relativePath } = target ?? {};
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the lease is a mount-scoped external resource; React runs every unmount cleanup before mount setups, so a surface switch flushes before the next surface recovers.
   useEffect(
-    () => fileSaveSessions.acquire({ environmentId, cwd, relativePath }, onPendingChange),
+    () =>
+      environmentId && cwd && relativePath
+        ? fileSaveSessions.acquire({ environmentId, cwd, relativePath }, onPendingChange)
+        : undefined,
     [environmentId, cwd, relativePath, onPendingChange],
   );
 }
@@ -328,4 +335,19 @@ if (typeof window !== "undefined" && window.desktopBridge === undefined) {
   window.addEventListener?.("beforeunload", (event) => {
     if (isAnyFileChangedOnDisk()) event.preventDefault();
   });
+}
+
+export const flushFileSaveSession = fileSaveSessions.flush;
+
+export function handleFileSaveShortcut(event: KeyboardEvent, target: FileSaveTarget) {
+  if (
+    !(event.metaKey || event.ctrlKey) ||
+    event.key.toLowerCase() !== "s" ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  event.preventDefault();
+  event.stopPropagation();
+  flushFileSaveSession(target);
 }
