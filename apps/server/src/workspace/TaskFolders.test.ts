@@ -615,6 +615,43 @@ it.live("refuses a forced retry after another thread takes the worktree", () =>
   ),
 );
 
+it.live("removes no checkout of a task folder while one of them has uncommitted work", () =>
+  withState((state) =>
+    Effect.gen(function* () {
+      const { fileSystem, path, tmp, repository } = yield* fixture;
+      const shop = yield* repository("shop");
+      const api = yield* repository("shop/api");
+      const web = yield* repository("web");
+      state.workspaceRoot = shop;
+      state.trackedFolders = tracked(api, web);
+      const { taskFolder } = yield* create("feature");
+      const checkouts = [
+        taskFolder.projectPath,
+        ...taskFolder.repositories.map((entry) => entry.worktreePath),
+      ];
+      const taskFolders = yield* TaskFolders.TaskFolders;
+      const remove = taskFolders.removeWorktree({
+        cwd: shop,
+        path: taskFolder.projectPath,
+        force: false,
+        projectCommands: "permitted",
+      });
+      const draft = path.join(taskFolder.root, "web", "draft.txt");
+      yield* fileSystem.writeFileString(draft, "unsaved work");
+
+      const refused = yield* Effect.flip(remove);
+
+      assert.include(refused.message, path.join("web", "draft.txt"));
+      for (const checkout of checkouts) assert.isTrue(yield* fileSystem.exists(checkout));
+
+      yield* fileSystem.remove(draft);
+      yield* remove;
+      assert.isFalse(yield* fileSystem.exists(taskFolder.root));
+      assert.isTrue(yield* fileSystem.exists(tmp));
+    }),
+  ),
+);
+
 it.live("keeps a nested checkout until the thread using its task folder is deleted", () =>
   withState((state) =>
     Effect.gen(function* () {

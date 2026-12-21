@@ -17,6 +17,7 @@ import {
   AuthSourceControlWriteScope,
   EnvironmentAuthorizationError,
   EnvironmentId,
+  GitCommandError,
   type ScopedThreadRef,
   ThreadId,
   sessionGrantsScope,
@@ -77,6 +78,8 @@ import { showThreadUndoNotice } from "./showThreadUndoNotice";
 import { useAtomCommand } from "../state/use-atom-command";
 import { threadTriagePermitted, useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
+
+const isGitCommandError = Schema.is(GitCommandError);
 
 export class ThreadArchiveBlockedError extends Schema.TaggedError<ThreadArchiveBlockedError>()(
   "ThreadArchiveBlockedError",
@@ -318,6 +321,7 @@ export function useMarkThreadVisited() {
 
 // These Undos restore a thread's place in the list, which archiving or deleting it ends.
 const LIST_PLACEMENT_UNDO_KINDS = ["settle", "snooze", "pin"];
+const WORKTREE_CHANGES_LISTED = 10;
 
 function expireThreadUndos(target: ScopedThreadRef, kinds: readonly string[]) {
   for (const kind of kinds) ThreadUndo.invalidate(kind, scopedThreadKey(target));
@@ -847,39 +851,100 @@ export function useThreadActions() {
       return deleteResult;
     }
     // Another thread may have joined the worktree while the confirmation was open.
-    const survivingLiveThreads = readSurvivingLiveThreads();
-    const survivingArchivedThreads =
-      archivedThread !== null
-        ? readArchivedThreadShells(threadRef.environmentId).filter(
-            (shell) => shell.id !== threadRef.threadId && !removedIds.has(shell.id),
-          )
-        : [];
-    const stillOrphaned = await findOrphanedWorktreePath([
-      { id: threadRef.threadId, worktreePath: orphanedWorktreePath },
-      ...survivingLiveThreads,
-      ...survivingArchivedThreads,
-    ]);
-    if (stillOrphaned === null) {
+    const checkOrphaned = () => {
+      const survivingLiveThreads = readSurvivingLiveThreads();
+      const survivingArchivedThreads =
+        archivedThread !== null
+          ? readArchivedThreadShells(threadRef.environmentId).filter(
+              (shell) => shell.id !== threadRef.threadId && !removedIds.has(shell.id),
+            )
+          : [];
+      return findOrphanedWorktreePath([
+        { id: threadRef.threadId, worktreePath: orphanedWorktreePath },
+        ...survivingLiveThreads,
+        ...survivingArchivedThreads,
+      ]);
+    };
+    if ((await checkOrphaned()) === null) {
       return deleteResult;
     }
 
-    const removeResult = readEnvironmentScope(threadRef.environmentId, AuthSourceControlWriteScope)
-      ? await removeWorktree({
-          environmentId: threadRef.environmentId,
-          input: {
-            cwd: threadProject.workspaceRoot,
-            path: orphanedWorktreePath,
-            force: true,
-          },
-        })
-      : AsyncResult.failure(
-          Cause.fail(
-            new EnvironmentAuthorizationError({
-              message: m(msg("This connection can no longer remove worktrees.")),
-              requiredScope: AuthSourceControlWriteScope,
-            }),
+    const worktreePath = orphanedWorktreePath;
+    const removeOrphanedWorktree = (force: boolean) =>
+      readEnvironmentScope(threadRef.environmentId, AuthSourceControlWriteScope)
+        ? removeWorktree({
+            environmentId: threadRef.environmentId,
+            input: {
+              cwd: threadProject.workspaceRoot,
+              path: worktreePath,
+              ...(force ? { force } : {}),
+            },
+          })
+        : Promise.resolve(
+            AsyncResult.failure(
+              Cause.fail(
+                new EnvironmentAuthorizationError({
+                  message: m(msg("This connection can no longer remove worktrees.")),
+                  requiredScope: AuthSourceControlWriteScope,
+                }),
+              ),
+            ),
+          );
+    // Git refuses to remove a worktree with local changes unless forced; those are only
+    // discarded after the user sees them and confirms.
+    let removeResult = await removeOrphanedWorktree(false);
+    if (
+      removeResult._tag === "Failure" &&
+      localApi &&
+      readEnvironmentScope(threadRef.environmentId, AuthSourceControlWriteScope)
+    ) {
+      const statusResult = await refreshVcsStatus({
+        environmentId: threadRef.environmentId,
+        input: { cwd: worktreePath, localOnly: true },
+      });
+      const refusal = squashAtomCommandFailure(removeResult);
+      const gitRefusal = isGitCommandError(refusal) ? refusal : null;
+      if (
+        statusResult._tag === "Success" &&
+        !("omitted" in statusResult.value) &&
+        (statusResult.value.hasWorkingTreeChanges || gitRefusal !== null)
+      ) {
+        // Status covers one checkout. A clean one was refused for another reason, such as its
+        // submodules, and a task folder's refusal names the files of all its checkouts.
+        const listsFiles =
+          statusResult.value.hasWorkingTreeChanges &&
+          gitRefusal?.operation !== "TaskFolders.remove";
+        const files = listsFiles
+          ? statusResult.value.workingTree.files.map((file) => file.path)
+          : [];
+        const listed = files.slice(0, WORKTREE_CHANGES_LISTED);
+        const confirmationResult = await settlePromise(() =>
+          localApi.dialogs.confirm(
+            [
+              listsFiles ? m(msg("Uncommitted changes")) : m(msg("Failed to delete worktree")),
+              displayWorktreePath ?? orphanedWorktreePath,
+              "",
+              ...(listsFiles ? listed : [gitRefusal?.detail ?? ""]),
+              ...(files.length > listed.length
+                ? [m(msg`and ${{ count: files.length - listed.length }} more`)]
+                : []),
+              "",
+              listsFiles
+                ? m(msg("Delete the worktree anyway? These changes will be lost."))
+                : m(msg("Delete the worktree anyway? Work that exists only in it will be lost.")),
+            ].join("\n"),
+            { variant: "destructive" },
           ),
         );
+        if (confirmationResult._tag === "Success" && !confirmationResult.value) {
+          return deleteResult;
+        }
+        if (confirmationResult._tag === "Success") {
+          if ((await checkOrphaned()) === null) return deleteResult;
+          removeResult = await removeOrphanedWorktree(true);
+        }
+      }
+    }
     const refreshResult =
       removeResult._tag === "Success"
         ? await refreshVcsStatus({
