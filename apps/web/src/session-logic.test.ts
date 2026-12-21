@@ -32,6 +32,7 @@ import {
   deriveRevertTurnCountByUserMessageId,
   derivePhase,
   findLatestTaskList,
+  isTaskListFinished,
   isLatestRunSettled,
   selectMessageImageResources,
   type TimelineEntry,
@@ -1763,6 +1764,29 @@ describe("findLatestTaskList", () => {
   it("stops showing a step as running once its run has ended", () => {
     expect(statuses("completed")).toEqual(["completed", "pending", "pending"]);
     expect(statuses("interrupted")).toEqual(["completed", "pending", "pending"]);
+  });
+
+  it("is finished only once every step is done and no run is active", () => {
+    const finished = (status: OrchestrationV2Run["status"], steps: "all" | "some") => {
+      const thread = withRun(status);
+      const [plan] = thread.plans;
+      const done = {
+        ...thread,
+        plans: [
+          {
+            ...plan!,
+            steps:
+              steps === "all"
+                ? plan!.steps.map((step) => ({ ...step, status: "completed" as const }))
+                : plan!.steps,
+          },
+        ],
+      };
+      return isTaskListFinished(findLatestTaskList(done), done);
+    };
+    expect(finished("completed", "all")).toBe(true);
+    expect(finished("running", "all")).toBe(false);
+    expect(finished("completed", "some")).toBe(false);
   });
 
   const withLaterRun = (reportedByRunId: RunId | undefined) => {

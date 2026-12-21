@@ -294,6 +294,18 @@ export function findLatestTaskList(projection: ThreadStructure | null): TaskList
   };
 }
 
+/** Every step is done and no run could still add to the list. */
+export function isTaskListFinished(
+  list: TaskListPlan | null,
+  projection: ThreadStructure | null,
+): boolean {
+  return (
+    list !== null &&
+    list.steps.every((step) => step.status === "completed") &&
+    !projection?.runs.some((run) => TASK_LIST_LIVE_RUN_STATUSES.has(run.status))
+  );
+}
+
 const STANDALONE_V2_ITEM_TYPES = new Set<OrchestrationV2ProjectedTurnItem["item"]["type"]>([
   "fork",
   "handoff",

@@ -208,6 +208,7 @@ import {
   deriveActiveWorkStartedAt,
   deriveCanInterruptRunningThread,
   findLatestTaskList,
+  isTaskListFinished,
   isLatestRunSettled,
   type TimelineEntry,
 } from "../session-logic";
@@ -404,6 +405,8 @@ import {
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
+
+import { PinnedTaskPanel } from "./chat/PinnedTaskPanel";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
   offersWorkspaceModes,
@@ -2874,7 +2877,7 @@ export default function ChatView(props: ChatViewProps) {
             button: button.getBoundingClientRect(),
             attachments: Array.from(
               composerOverlayElement.querySelectorAll<HTMLElement>(
-                '[data-composer-banner-surface="attached"]',
+                '[data-composer-banner-surface="attached"], [data-pinned-task-panel]',
               ),
               (element) => element.getBoundingClientRect(),
             ),
@@ -4163,7 +4166,10 @@ export default function ChatView(props: ChatViewProps) {
     projectId: detailsProjectId,
     worktreePath: detailsWorktreePath,
   } = activeThread;
-  const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
+  const detailsTaskList = findLatestTaskList(serverProjection);
+  const pinnedTaskList = isTaskListFinished(detailsTaskList, serverProjection)
+    ? null
+    : detailsTaskList;
 
   const content = (
     <div
@@ -4502,6 +4508,7 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                               />
                             ) : null}
+                            {pinnedTaskList ? <PinnedTaskPanel plan={pinnedTaskList} /> : null}
                             {!composerMounted ? null : (
                               <ChatComposer
                                 canOperateThread={canOperateThread}
