@@ -9616,6 +9616,16 @@
   "71469d9788f25f92": "Click to keep full history",
   "5ee0a4ddf93a60c6": "Keep",
   "5f99025eb98f010d": "Compact",
+  "b2fdc883b3e8c607": ["Cache hit rate ", ["percent"], "%"],
+  "98c9ff52b31b4ce8": "Cache hit rate unavailable",
+  "ddbaa2850db10b28": "Cache Hit Rate",
+  "24d6badc520abb6f": "N/A",
+  "7f7b9ecfc1627633": "Today (model) cached / input",
+  "d2162371170c6b93": "Today (provider) cached / input",
+  "db467951f6fdba8d": "Today (all providers) cached / input",
+  "6312314a5cc8b835": "Cached / input",
+  "7cd4b099507f217d": "Uncached input",
+  "83bc4801959d6151": "Est. input savings",
   "10365074973908d6": "Voice input failed",
   "0c9a4cf1a81a384e": ["Downloading model ", ["percent"], "%"],
   "b40f317a248dc666": "Recording",
@@ -16224,6 +16234,79 @@
   ],
   "d7acad5dde4c1d1b": "Checking for an API key…",
   "8257030da7a4ad4e": "Model",
+  "7748b0bf44fb9207": "Session hit rate",
+  "82db242f36c41f16": "Context window",
+  "d69a6311cb3bd0dc": [
+    "No per-turn cachedInputTokens reported; showing today's model summary (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ")."
+  ],
+  "0d78031bddf8f38e": [
+    "No per-turn cachedInputTokens reported; showing today's provider summary (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ")."
+  ],
+  "59a75aa5c24ed6ad": [
+    "No per-turn cachedInputTokens reported; showing today's summary across all providers (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ")."
+  ],
+  "87f82f91005925a7": "Savings estimated assuming cache reads cost ~0.1x of uncached input.",
+  "c13042ba7422e9f1": "No cachedInputTokens reported by this provider yet.",
+  "2d0343475ec87b8d": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "t · ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "s"
+  ],
+  "39488620608f58bb": [
+    "Turns: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " (",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " user /",
+    " ",
+    {
+      "i": 3,
+      "v": "v"
+    },
+    " assistant)"
+  ],
+  "68f1c5d7a9bfd012": [
+    "Steps: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " (",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " reasoning)"
+  ],
+  "4917c2944087ec0f": "Reported tokens",
   "e3202f9db28aaf1c": [
     "Ask an administrator on ",
     {

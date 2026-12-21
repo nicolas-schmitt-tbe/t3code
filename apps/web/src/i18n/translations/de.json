@@ -9865,6 +9865,16 @@
   "71469d9788f25f92": "Klicken, um den vollständigen Verlauf zu behalten",
   "5ee0a4ddf93a60c6": "Behalten",
   "5f99025eb98f010d": "Komprimieren",
+  "b2fdc883b3e8c607": ["Cache-Trefferquote ", ["percent"], "%"],
+  "98c9ff52b31b4ce8": "Cache-Trefferquote nicht verfügbar",
+  "ddbaa2850db10b28": "Cache-Trefferquote",
+  "24d6badc520abb6f": "k. A.",
+  "7f7b9ecfc1627633": "Heute (Modell): gecacht / Eingabe",
+  "d2162371170c6b93": "Heute (Anbieter): gecacht / Eingabe",
+  "db467951f6fdba8d": "Heute (alle Anbieter): gecacht / Eingabe",
+  "6312314a5cc8b835": "Gecacht / Eingabe",
+  "7cd4b099507f217d": "Nicht gecachte Eingabe",
+  "83bc4801959d6151": "Gesch. Einsparung bei der Eingabe",
   "10365074973908d6": "Spracheingabe fehlgeschlagen",
   "0c9a4cf1a81a384e": ["Modell wird heruntergeladen ", ["percent"], " %"],
   "b40f317a248dc666": "Aufnahme",
@@ -16503,6 +16513,37 @@
   ],
   "d7acad5dde4c1d1b": "Es wird nach einem API-Schlüssel gesucht…",
   "8257030da7a4ad4e": "Modell",
+  "7748b0bf44fb9207": "Trefferquote der Sitzung",
+  "82db242f36c41f16": "Kontextfenster",
+  "d69a6311cb3bd0dc": [
+    "Keine cachedInputTokens pro Durchgang gemeldet; angezeigt wird die heutige Zusammenfassung des Modells (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "0d78031bddf8f38e": [
+    "Keine cachedInputTokens pro Durchgang gemeldet; angezeigt wird die heutige Zusammenfassung des Anbieters (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "59a75aa5c24ed6ad": [
+    "Keine cachedInputTokens pro Durchgang gemeldet; angezeigt wird die heutige Zusammenfassung aller Anbieter (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "87f82f91005925a7": "Die Einsparung ist geschätzt und nimmt an, dass Cache-Lesen etwa 0,1x so viel kostet wie nicht gecachte Eingabe.",
+  "c13042ba7422e9f1": "Dieser Anbieter hat noch keine cachedInputTokens gemeldet.",
+  "2d0343475ec87b8d": [{ "i": 1, "v": "v" }, "D · ", { "i": 2, "v": "v" }, "S"],
+  "39488620608f58bb": [
+    "Durchgänge: ",
+    { "i": 1, "v": "v" },
+    " (",
+    { "i": 2, "v": "v" },
+    " Nutzer / ",
+    { "i": 3, "v": "v" },
+    " Assistent)"
+  ],
+  "68f1c5d7a9bfd012": ["Schritte: ", { "i": 1, "v": "v" }, " (Denken: ", { "i": 2, "v": "v" }, ")"],
+  "4917c2944087ec0f": "Gemeldete Tokens",
   "e3202f9db28aaf1c": [
     "Bitte einen Administrator auf ",
     {

@@ -9841,6 +9841,16 @@
   "71469d9788f25f92": "Cliquez pour garder tout l’historique",
   "5ee0a4ddf93a60c6": "Garder",
   "5f99025eb98f010d": "Compacter",
+  "b2fdc883b3e8c607": ["Taux de succès du cache : ", ["percent"], " %"],
+  "98c9ff52b31b4ce8": "Taux de succès du cache indisponible",
+  "ddbaa2850db10b28": "Taux de succès du cache",
+  "24d6badc520abb6f": "N/D",
+  "7f7b9ecfc1627633": "Aujourd’hui (modèle) : en cache / entrée",
+  "d2162371170c6b93": "Aujourd’hui (fournisseur) : en cache / entrée",
+  "db467951f6fdba8d": "Aujourd’hui (tous les fournisseurs) : en cache / entrée",
+  "6312314a5cc8b835": "En cache / entrée",
+  "7cd4b099507f217d": "Entrée hors cache",
+  "83bc4801959d6151": "Économie d’entrée est.",
   "10365074973908d6": "Échec de la saisie vocale",
   "0c9a4cf1a81a384e": ["Téléchargement du modèle ", ["percent"], " %"],
   "b40f317a248dc666": "Enregistrement",
@@ -16503,6 +16513,43 @@
   ],
   "d7acad5dde4c1d1b": "Recherche d’une clé API…",
   "8257030da7a4ad4e": "Modèle",
+  "7748b0bf44fb9207": "Taux de succès de la session",
+  "82db242f36c41f16": "Fenêtre de contexte",
+  "d69a6311cb3bd0dc": [
+    "Aucun cachedInputTokens signalé par tour ; affichage du résumé du jour pour le modèle (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "0d78031bddf8f38e": [
+    "Aucun cachedInputTokens signalé par tour ; affichage du résumé du jour pour le fournisseur (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "59a75aa5c24ed6ad": [
+    "Aucun cachedInputTokens signalé par tour ; affichage du résumé du jour pour tous les fournisseurs (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "87f82f91005925a7": "Économie estimée en supposant que les lectures du cache coûtent ~0,1x l’entrée hors cache.",
+  "c13042ba7422e9f1": "Ce fournisseur n’a pas encore signalé de cachedInputTokens.",
+  "2d0343475ec87b8d": [{ "i": 1, "v": "v" }, "t · ", { "i": 2, "v": "v" }, "é"],
+  "39488620608f58bb": [
+    "Tours : ",
+    { "i": 1, "v": "v" },
+    " (",
+    { "i": 2, "v": "v" },
+    " utilisateur / ",
+    { "i": 3, "v": "v" },
+    " assistant)"
+  ],
+  "68f1c5d7a9bfd012": [
+    "Étapes : ",
+    { "i": 1, "v": "v" },
+    " (",
+    { "i": 2, "v": "v" },
+    " de raisonnement)"
+  ],
+  "4917c2944087ec0f": "Tokens signalés",
   "e3202f9db28aaf1c": [
     "Demandez à un administrateur de ",
     {

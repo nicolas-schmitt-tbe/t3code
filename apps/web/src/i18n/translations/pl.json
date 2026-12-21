@@ -10759,6 +10759,16 @@
   "71469d9788f25f92": "Kliknij, aby zachować pełną historię",
   "5ee0a4ddf93a60c6": "Zachowaj",
   "5f99025eb98f010d": "Skompaktuj",
+  "b2fdc883b3e8c607": ["Współczynnik trafień cache: ", ["percent"], "%"],
+  "98c9ff52b31b4ce8": "Współczynnik trafień cache niedostępny",
+  "ddbaa2850db10b28": "Współczynnik trafień cache",
+  "24d6badc520abb6f": "brak",
+  "7f7b9ecfc1627633": "Dzisiaj (model): z cache / wejście",
+  "d2162371170c6b93": "Dzisiaj (dostawca): z cache / wejście",
+  "db467951f6fdba8d": "Dzisiaj (wszyscy dostawcy): z cache / wejście",
+  "6312314a5cc8b835": "Z cache / wejście",
+  "7cd4b099507f217d": "Wejście bez cache",
+  "83bc4801959d6151": "Szac. oszczędność wejścia",
   "10365074973908d6": "Wprowadzanie głosowe nie powiodło się",
   "0c9a4cf1a81a384e": ["Pobieranie modelu ", ["percent"], "%"],
   "b40f317a248dc666": "Nagrywanie",
@@ -17856,6 +17866,43 @@
   ],
   "d7acad5dde4c1d1b": "Sprawdzanie klucza API…",
   "8257030da7a4ad4e": "Model",
+  "7748b0bf44fb9207": "Współczynnik trafień sesji",
+  "82db242f36c41f16": "Okno kontekstu",
+  "d69a6311cb3bd0dc": [
+    "Nie zgłoszono cachedInputTokens dla poszczególnych tur; pokazano dzisiejsze podsumowanie modelu (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "0d78031bddf8f38e": [
+    "Nie zgłoszono cachedInputTokens dla poszczególnych tur; pokazano dzisiejsze podsumowanie dostawcy (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "59a75aa5c24ed6ad": [
+    "Nie zgłoszono cachedInputTokens dla poszczególnych tur; pokazano dzisiejsze podsumowanie wszystkich dostawców (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "87f82f91005925a7": "Oszczędność oszacowano przy założeniu, że odczyt cache kosztuje ok. 0,1x wejścia bez cache.",
+  "c13042ba7422e9f1": "Ten dostawca nie zgłosił jeszcze cachedInputTokens.",
+  "2d0343475ec87b8d": [{ "i": 1, "v": "v" }, "t · ", { "i": 2, "v": "v" }, "k"],
+  "39488620608f58bb": [
+    "Tury: ",
+    { "i": 1, "v": "v" },
+    " (użytkownik: ",
+    { "i": 2, "v": "v" },
+    " / asystent: ",
+    { "i": 3, "v": "v" },
+    ")"
+  ],
+  "68f1c5d7a9bfd012": [
+    "Kroki: ",
+    { "i": 1, "v": "v" },
+    " (rozumowanie: ",
+    { "i": 2, "v": "v" },
+    ")"
+  ],
+  "4917c2944087ec0f": "Zgłoszone tokeny",
   "e3202f9db28aaf1c": [
     "Poproś administratora w ",
     {

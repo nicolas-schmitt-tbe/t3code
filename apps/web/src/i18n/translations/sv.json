@@ -9727,6 +9727,16 @@
   "71469d9788f25f92": "Klicka för att behålla hela historiken",
   "5ee0a4ddf93a60c6": "Behåll",
   "5f99025eb98f010d": "Komprimera",
+  "b2fdc883b3e8c607": ["Cacheträffar ", ["percent"], "%"],
+  "98c9ff52b31b4ce8": "Andel cacheträffar saknas",
+  "ddbaa2850db10b28": "Andel cacheträffar",
+  "24d6badc520abb6f": "saknas",
+  "7f7b9ecfc1627633": "I dag (modell): cachat / indata",
+  "d2162371170c6b93": "I dag (leverantör): cachat / indata",
+  "db467951f6fdba8d": "I dag (alla leverantörer): cachat / indata",
+  "6312314a5cc8b835": "Cachat / indata",
+  "7cd4b099507f217d": "Ej cachad indata",
+  "83bc4801959d6151": "Uppsk. besparing på indata",
   "10365074973908d6": "Röstinmatningen misslyckades",
   "0c9a4cf1a81a384e": ["Laddar ned modell ", ["percent"], " %"],
   "b40f317a248dc666": "Spelar in",
@@ -16339,6 +16349,37 @@
   ],
   "d7acad5dde4c1d1b": "Söker efter en API-nyckel…",
   "8257030da7a4ad4e": "Modell",
+  "7748b0bf44fb9207": "Sessionens träffandel",
+  "82db242f36c41f16": "Kontextfönster",
+  "d69a6311cb3bd0dc": [
+    "Inga cachedInputTokens per tur rapporterades; visar dagens sammanfattning för modellen (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "0d78031bddf8f38e": [
+    "Inga cachedInputTokens per tur rapporterades; visar dagens sammanfattning för leverantören (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "59a75aa5c24ed6ad": [
+    "Inga cachedInputTokens per tur rapporterades; visar dagens sammanfattning för alla leverantörer (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "87f82f91005925a7": "Besparingen är uppskattad och antar att cacheläsning kostar ~0,1x av ej cachad indata.",
+  "c13042ba7422e9f1": "Leverantören har inte rapporterat några cachedInputTokens än.",
+  "2d0343475ec87b8d": [{ "i": 1, "v": "v" }, "t · ", { "i": 2, "v": "v" }, "s"],
+  "39488620608f58bb": [
+    "Turer: ",
+    { "i": 1, "v": "v" },
+    " (",
+    { "i": 2, "v": "v" },
+    " användare / ",
+    { "i": 3, "v": "v" },
+    " assistent)"
+  ],
+  "68f1c5d7a9bfd012": ["Steg: ", { "i": 1, "v": "v" }, " (", { "i": 2, "v": "v" }, " resonemang)"],
+  "4917c2944087ec0f": "Rapporterade tokens",
   "e3202f9db28aaf1c": [
     "Be en administratör på ",
     {

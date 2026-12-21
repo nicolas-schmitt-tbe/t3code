@@ -9771,6 +9771,16 @@
   "71469d9788f25f92": "Clic para conservar todo el historial",
   "5ee0a4ddf93a60c6": "Conservar",
   "5f99025eb98f010d": "Compactar",
+  "b2fdc883b3e8c607": ["Tasa de aciertos de caché: ", ["percent"], "%"],
+  "98c9ff52b31b4ce8": "Tasa de aciertos de caché no disponible",
+  "ddbaa2850db10b28": "Tasa de aciertos de caché",
+  "24d6badc520abb6f": "N/D",
+  "7f7b9ecfc1627633": "Hoy (modelo): en caché / entrada",
+  "d2162371170c6b93": "Hoy (proveedor): en caché / entrada",
+  "db467951f6fdba8d": "Hoy (todos los proveedores): en caché / entrada",
+  "6312314a5cc8b835": "En caché / entrada",
+  "7cd4b099507f217d": "Entrada sin caché",
+  "83bc4801959d6151": "Ahorro de entrada est.",
   "10365074973908d6": "Falló la entrada de voz",
   "0c9a4cf1a81a384e": ["Descargando el modelo ", ["percent"], " %"],
   "b40f317a248dc666": "Grabando",
@@ -16418,6 +16428,43 @@
   ],
   "d7acad5dde4c1d1b": "Buscando una clave de API…",
   "8257030da7a4ad4e": "Modelo",
+  "7748b0bf44fb9207": "Tasa de aciertos de la sesión",
+  "82db242f36c41f16": "Ventana de contexto",
+  "d69a6311cb3bd0dc": [
+    "No se informaron cachedInputTokens por turno; se muestra el resumen de hoy del modelo (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "0d78031bddf8f38e": [
+    "No se informaron cachedInputTokens por turno; se muestra el resumen de hoy del proveedor (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "59a75aa5c24ed6ad": [
+    "No se informaron cachedInputTokens por turno; se muestra el resumen de hoy de todos los proveedores (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "87f82f91005925a7": "Ahorro estimado suponiendo que las lecturas de caché cuestan ~0,1x de la entrada sin caché.",
+  "c13042ba7422e9f1": "Este proveedor aún no ha informado cachedInputTokens.",
+  "2d0343475ec87b8d": [{ "i": 1, "v": "v" }, "t · ", { "i": 2, "v": "v" }, "p"],
+  "39488620608f58bb": [
+    "Turnos: ",
+    { "i": 1, "v": "v" },
+    " (",
+    { "i": 2, "v": "v" },
+    " de usuario / ",
+    { "i": 3, "v": "v" },
+    " del asistente)"
+  ],
+  "68f1c5d7a9bfd012": [
+    "Pasos: ",
+    { "i": 1, "v": "v" },
+    " (",
+    { "i": 2, "v": "v" },
+    " de razonamiento)"
+  ],
+  "4917c2944087ec0f": "Tokens informados",
   "e3202f9db28aaf1c": [
     "Pide a un administrador de ",
     {

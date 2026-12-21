@@ -9811,6 +9811,16 @@
   "71469d9788f25f92": "Clique para manter o histórico completo",
   "5ee0a4ddf93a60c6": "Manter",
   "5f99025eb98f010d": "Compactar",
+  "b2fdc883b3e8c607": ["Taxa de acerto do cache: ", ["percent"], "%"],
+  "98c9ff52b31b4ce8": "Taxa de acerto do cache indisponível",
+  "ddbaa2850db10b28": "Taxa de acerto do cache",
+  "24d6badc520abb6f": "N/D",
+  "7f7b9ecfc1627633": "Hoje (modelo): em cache / entrada",
+  "d2162371170c6b93": "Hoje (provedor): em cache / entrada",
+  "db467951f6fdba8d": "Hoje (todos os provedores): em cache / entrada",
+  "6312314a5cc8b835": "Em cache / entrada",
+  "7cd4b099507f217d": "Entrada sem cache",
+  "83bc4801959d6151": "Economia de entrada est.",
   "10365074973908d6": "Falha na entrada de voz",
   "0c9a4cf1a81a384e": ["Baixando o modelo ", ["percent"], "%"],
   "b40f317a248dc666": "Gravando",
@@ -16458,6 +16468,43 @@
   ],
   "d7acad5dde4c1d1b": "Verificando se há uma chave de API…",
   "8257030da7a4ad4e": "Modelo",
+  "7748b0bf44fb9207": "Taxa de acerto da sessão",
+  "82db242f36c41f16": "Janela de contexto",
+  "d69a6311cb3bd0dc": [
+    "Nenhum cachedInputTokens informado por turno; mostrando o resumo de hoje do modelo (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "0d78031bddf8f38e": [
+    "Nenhum cachedInputTokens informado por turno; mostrando o resumo de hoje do provedor (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "59a75aa5c24ed6ad": [
+    "Nenhum cachedInputTokens informado por turno; mostrando o resumo de hoje de todos os provedores (",
+    { "i": 1, "v": "v" },
+    ")."
+  ],
+  "87f82f91005925a7": "Economia estimada supondo que leituras de cache custam ~0,1x da entrada sem cache.",
+  "c13042ba7422e9f1": "Este provedor ainda não informou cachedInputTokens.",
+  "2d0343475ec87b8d": [{ "i": 1, "v": "v" }, "t · ", { "i": 2, "v": "v" }, "e"],
+  "39488620608f58bb": [
+    "Turnos: ",
+    { "i": 1, "v": "v" },
+    " (",
+    { "i": 2, "v": "v" },
+    " do usuário / ",
+    { "i": 3, "v": "v" },
+    " do assistente)"
+  ],
+  "68f1c5d7a9bfd012": [
+    "Etapas: ",
+    { "i": 1, "v": "v" },
+    " (",
+    { "i": 2, "v": "v" },
+    " de raciocínio)"
+  ],
+  "4917c2944087ec0f": "Tokens informados",
   "e3202f9db28aaf1c": [
     "Peça a um administrador de ",
     {
