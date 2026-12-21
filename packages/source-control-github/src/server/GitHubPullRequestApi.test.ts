@@ -3408,7 +3408,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
         expect(detail.checks.map((check) => check.name).sort()).toEqual(["first", "last"]);
         expect(detail.checksState).toBe("failing");
         expect(detail.checksTruncated).toBe(false);
-        expect(variablesOf("CheckContexts")).toEqual([
+        expect(variablesOf("PullRequestCheckContexts")).toEqual([
           expect.objectContaining({ number: 7, after: "c1" }),
         ]);
         expect(mockedExecute).toHaveBeenCalledTimes(refused ? 3 : 2);
@@ -3441,6 +3441,10 @@ layer("GitHubPullRequestApi.layer", (it) => {
     coreResponse({
       body: "Keep the description",
       labels: { nodes: [{ name: "bug", color: "ff0000", description: null }] },
+      baseRef: {
+        compare: { behindBy: 2 },
+        refUpdateRule: { requiresLinearHistory: false, requiredStatusCheckContexts: ["build"] },
+      },
       commits: { nodes: [{ commit: { statusCheckRollup: { state } } }] },
     });
 
