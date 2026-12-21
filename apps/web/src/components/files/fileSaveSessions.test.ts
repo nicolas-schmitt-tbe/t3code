@@ -1,4 +1,4 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectWriteFileError } from "@t3tools/contracts";
 import { Cause } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -65,6 +65,29 @@ describe("file save sessions", () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(h.writes()).toEqual([[target, "ab"]]);
     expect(h.onPendingChange).toHaveBeenLastCalledWith("file.txt", false);
+  });
+
+  it("shows a disk conflict unless an open surface asks about it", async () => {
+    using h = setup();
+    const conflict = AsyncResult.failure(
+      Cause.fail(
+        new ProjectWriteFileError({
+          cwd: target.cwd,
+          relativePath: target.relativePath,
+          failure: "changed_on_disk",
+        }),
+      ),
+    );
+    h.persist.mockResolvedValue(conflict);
+    h.sessions.acquire(target, h.onPendingChange, { asksOnConflict: false });
+    const releaseAsking = h.sessions.acquire(target, h.onPendingChange);
+    h.sessions.change(target, "a");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.reportFailure).not.toHaveBeenCalled();
+    releaseAsking();
+    h.sessions.change(target, "ab");
+    await vi.advanceTimersByTimeAsync(500);
+    expect(h.reportFailure).toHaveBeenCalledOnce();
   });
 
   it("flushes on the last release and drops edits from retired editors", async () => {

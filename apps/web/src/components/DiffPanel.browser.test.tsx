@@ -1,3 +1,4 @@
+import { fileContentRevision } from "@t3tools/shared/fileContentRevision";
 import { RegistryContext } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
@@ -53,6 +54,9 @@ const state = vi.hoisted(() => ({
   checkpointDiffReads: 0,
   turnItemDetailReads: 0,
   editorOpens: [] as string[],
+  split: false,
+  write: vi.fn(),
+  load: vi.fn(),
 }));
 
 vi.mock("~/state/server", () => ({
@@ -92,7 +96,11 @@ vi.mock("~/state/filesystem", () => ({
 }));
 vi.mock("~/hooks/useSettings", () => ({
   useClientSettings: (select: (settings: ClientSettings) => unknown) =>
-    select({ ...DEFAULT_CLIENT_SETTINGS, diffFilesCollapsed: state.diffFilesCollapsed }),
+    select({
+      ...DEFAULT_CLIENT_SETTINGS,
+      diffLayout: state.split ? "split" : DEFAULT_CLIENT_SETTINGS.diffLayout,
+      diffFilesCollapsed: state.diffFilesCollapsed,
+    }),
   updateClientSettings: async () => {},
 }));
 vi.mock("~/hooks/useTheme", () => ({
@@ -115,8 +123,40 @@ vi.mock("~/state/queries", () => ({
   },
   useDebouncedValue: <A,>(value: A) => value,
 }));
-vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => async () => {} }));
-vi.mock("~/editorPreferences", () => ({
+vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => state.load }));
+vi.mock("~/state/session", async (original) => ({
+  ...(await original<typeof import("~/state/session")>()),
+  useEnvironmentScope: () => true,
+  readEnvironmentScope: () => true,
+  environmentSession: { sessionStateAtom: () => Atom.make(AsyncResult.initial()) },
+}));
+vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => ({
+  ...(await original()),
+  runAtomCommand: state.write as never,
+}));
+vi.mock("./files/projectFilesQueryState", () => {
+  let draft: { replaces: string[] } | null = null;
+  return {
+    getProjectFileQueryAtom: () =>
+      Atom.make(AsyncResult.success({ contents: "hidden\nafter\ntail\n", truncated: false })),
+    confirmProjectFileQueryData: () => {
+      draft = null;
+      return true;
+    },
+    setProjectFileQueryData: (
+      _env: string,
+      _cwd: string,
+      _path: string,
+      _contents: string,
+      shown: string,
+    ) => {
+      draft ??= { replaces: [fileContentRevision(shown)] };
+    },
+    getUnsavedProjectFile: () => draft,
+  };
+});
+vi.mock("~/editorPreferences", async (original) => ({
+  ...(await original<typeof import("~/editorPreferences")>()),
   useOpenInPreferredEditor: () => async (target: string) => {
     state.editorOpens.push(target);
     return { _tag: "Success" };
@@ -219,6 +259,9 @@ function setup(failedBaseRef: string | null) {
     });
   };
   reset();
+  state.load.mockReset();
+  state.write.mockReset();
+  state.split = false;
   state.diffFilesCollapsed = false;
   state.project = { workspaceRoot: "/project", repositoryIdentity: null };
   state.statusByCwd.clear();
@@ -931,4 +974,77 @@ it("hides Latest turn in the diff scope menu until a turn completes", async () =
   await expect
     .element(screen.getByRole("button", { name: "Diff scope: Latest turn" }))
     .toBeVisible();
+});
+it("edits only the working side of a split diff", async () => {
+  using context = setup("origin/orphan");
+  state.split = true;
+  const path = "editable.ts";
+  const metadata = preview();
+  const source = {
+    ...metadata.sources[0]!,
+    files: [{ path, previousPath: null, additions: 1, deletions: 1 }],
+  };
+
+  state.previews.set("main", Atom.make(AsyncResult.success({ ...metadata, sources: [source] })));
+  state.patch = Atom.make(
+    AsyncResult.success({
+      ...source,
+      diff: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -2 +2 @@\n-before\n+after\n`,
+    }),
+  );
+  useDiffPanelStore.getState().selectBranchBaseRef(context.threadRef, "main");
+
+  await using screen = await render(
+    <RegistryContext.Provider value={context.registry}>
+      <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
+        <DiffPanel
+          threadRef={context.threadRef}
+          composerDraftTarget={context.threadRef}
+          workspaceMutationId="mut-1"
+          visible
+        />
+      </div>
+    </RegistryContext.Provider>,
+  );
+
+  const addedLine = screen.getByText("after", { exact: true });
+  await expect.element(addedLine).toBeVisible();
+  state.write.mockResolvedValue(AsyncResult.success(undefined));
+  state.load.mockResolvedValue(
+    AsyncResult.success({
+      oldContents: "hidden\nbefore\ntail\n",
+      newContents: "hidden\nafter\ntail\n",
+    }),
+  );
+  await userEvent.click(screen.getByText("before", { exact: true }));
+  expect(state.load).not.toHaveBeenCalled();
+  await userEvent.click(addedLine);
+  await vi.waitFor(() =>
+    expect(
+      screen.container
+        .querySelector("diffs-container")
+        ?.shadowRoot?.activeElement?.matches("[data-content]"),
+    ).toBe(true),
+  );
+  await userEvent.keyboard("{End}!");
+  await expect.element(screen.getByText("after!", { exact: true })).toBeVisible();
+  await userEvent.keyboard("{Control>}z{/Control}");
+  await expect.element(screen.getByText("after", { exact: true })).toBeVisible();
+  await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+  await expect.element(screen.getByText("after!", { exact: true })).toBeVisible();
+  await userEvent.keyboard("{Control>}s{/Control}");
+  expect(state.write).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+    environmentId: context.threadRef.environmentId,
+    input: {
+      cwd,
+      relativePath: path,
+      contents: "hidden\nafter!\ntail\n",
+      ifRevisions: [fileContentRevision("hidden\nafter\ntail\n")],
+    },
+  });
+  await userEvent.click(screen.getByRole("button", { name: "Files", exact: true }));
+  expect(
+    selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, context.threadRef)
+      .activeSurfaceId,
+  ).toBe("files");
 });

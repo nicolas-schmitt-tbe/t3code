@@ -10,6 +10,7 @@ import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
+  AuthFilesystemWriteScope,
   CHECKPOINT_DIFF_TRUNCATED_MARKER,
   type ReviewBranchCommitsResult,
   type ScopedThreadRef,
@@ -35,6 +36,7 @@ import { memo, type MouseEvent, useContext, useEffect, useRef, useState } from "
 import { useCodeViewFileReveal } from "./diffs/useCodeViewFileReveal";
 import { useCodeViewScrollRestore } from "./diffs/useCodeViewScrollRestore";
 import { useRightPanelStore } from "~/rightPanelStore";
+import { useEnvironmentScope } from "~/state/session";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { useOpenInPreferredEditor } from "../editorPreferences";
 import { useFileContextMenuHandler } from "../fileContextMenu";
@@ -341,6 +343,10 @@ export default function DiffPanel({
     (draftThread ? scopeThreadRef(draftThread.environmentId, draftThread.threadId) : null);
   const fileAccess = useFilesystemReadAccess(activeThread?.environmentId ?? null, messages);
   const { canReadFiles } = fileAccess;
+  const canWriteFiles = useEnvironmentScope(
+    activeThread?.environmentId ?? null,
+    AuthFilesystemWriteScope,
+  );
   const activeProjectId = activeThread?.projectId ?? null;
   const activeProject = useProject(
     activeThread && activeProjectId
@@ -2113,6 +2119,23 @@ export default function DiffPanel({
                     onScroll={codeViewScroll.onScroll}
                     codeViewKey={codeViewMountKey}
                     className="h-full min-h-0 overflow-auto"
+                    editTarget={
+                      visible &&
+                      canWriteFiles &&
+                      currentLoadDiffFiles &&
+                      selectedCommitSha === null &&
+                      diffLayout === "split" &&
+                      activeThread &&
+                      activeCwd
+                        ? {
+                            environmentId: activeThread.environmentId,
+                            cwd: gitRepository?.cwd ?? activeCwd,
+                            repositoryRoot: gitRepository?.cwd ?? activeRepositoryRoot,
+                            load: currentLoadDiffFiles,
+                            refresh: refreshPreviewQuery,
+                          }
+                        : null
+                    }
                     files={codeViewFiles}
                     pendingFiles={pendingFiles}
                     renderCodeViewFooter={renderLoadingBoundary}
