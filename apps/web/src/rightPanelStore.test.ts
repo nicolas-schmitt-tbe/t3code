@@ -583,8 +583,15 @@ describe("rightPanelStore", () => {
     });
   });
 
-  it("replaces the standalone explorer with peer file surfaces", () => {
-    useRightPanelStore.getState().open(refA, "files");
+  it("keeps Files and its selection when opening separate tabs", () => {
+    const store = useRightPanelStore.getState();
+    store.open(refA, "diff");
+    store.open(refA, "files");
+    store.openFile(refA, "src/other.ts", undefined, "preview");
+    store.openFile(refA, "src/index.ts", undefined, "preview");
+    expect(
+      selectActiveRightPanelSurface(useRightPanelStore.getState().byThreadKey, refA),
+    ).toMatchObject({ kind: "files", relativePath: "src/index.ts" });
     useRightPanelStore.getState().openFile(refA, "src/index.ts");
     useRightPanelStore.getState().openFile(refA, "src/index.ts");
     useRightPanelStore.getState().openFile(refA, "README.md");
@@ -593,6 +600,13 @@ describe("rightPanelStore", () => {
       isOpen: true,
       activeSurfaceId: "file:README.md",
       surfaces: [
+        { id: "diff", kind: "diff" },
+        {
+          id: "files",
+          kind: "files",
+          relativePath: "src/index.ts",
+          revealRequestId: expect.any(Number),
+        },
         {
           id: "file:src/index.ts",
           kind: "file",
@@ -609,13 +623,19 @@ describe("rightPanelStore", () => {
         },
       ],
     });
+    store.open(refA, "files");
+    store.navigateFolder(refA, "files", "", "src/index.ts", true);
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA).surfaces.filter(
+        (surface) => surface.kind === "files",
+      ),
+    ).toEqual([{ id: "files", kind: "files", folderTrail: "src/index.ts" }]);
   });
 
   it("reuses a file preview while preserving files opened permanently", () => {
     const store = useRightPanelStore.getState();
     const state = () =>
       selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
-    store.open(refA, "files");
     store.openFile(refA, "src/index.ts", undefined, "preview");
     store.openFile(refA, "README.md", undefined, "preview");
     expect(state().surfaces.map((surface) => surface.id)).toEqual(["file:README.md"]);

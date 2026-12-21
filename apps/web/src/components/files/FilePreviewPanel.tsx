@@ -188,6 +188,7 @@ import {
 const NO_FILE_REVISION_ATOM = Atom.make(null);
 
 interface FilePreviewPanelProps {
+  filesPanel?: boolean;
   environmentId: EnvironmentId;
   cwd: string;
   projectName: string;
@@ -1538,6 +1539,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
 }
 
 function FilePreviewPanelContent({
+  filesPanel = false,
   environmentId,
   cwd,
   projectName,
@@ -1653,7 +1655,10 @@ function FilePreviewPanelContent({
   });
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
-  const [explorerOpen, setExplorerOpen] = useState(initialExplorerOpen);
+  // One panel serves Files and the file tabs, and only the file tabs' choice is a saved preference.
+  const [filesExplorerOpen, setFilesExplorerOpen] = useState(true);
+  const [fileExplorerOpen, setFileExplorerOpen] = useState(initialExplorerOpen);
+  const explorerOpen = filesPanel ? filesExplorerOpen : fileExplorerOpen;
   const [documentActionsSlot, setDocumentActionsSlot] = useState<HTMLElement | null>(null);
   const showExplorer = shouldShowFileExplorer({
     relativePath: previewPath,
@@ -1905,15 +1910,16 @@ function FilePreviewPanelContent({
   }, [breadcrumbPath, breadcrumbTrail, canReadFiles]);
 
   const toggleExplorer = () => {
-    setExplorerOpen((current) => {
-      const next = !current;
-      try {
-        setLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, next, Schema.Boolean);
-      } catch (error) {
-        console.error(error);
-      }
-      return next;
-    });
+    if (filesPanel) {
+      setFilesExplorerOpen(!explorerOpen);
+      return;
+    }
+    setFileExplorerOpen(!explorerOpen);
+    try {
+      setLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, !explorerOpen, Schema.Boolean);
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   const handleOpenInBrowser = () => {

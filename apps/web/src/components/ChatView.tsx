@@ -4899,8 +4899,10 @@ export default function ChatView(props: ChatViewProps) {
                   openInShortcutEnabled={
                     !(
                       rightPanelOpen &&
-                      renderedRightPanelSurface?.kind === "file" &&
-                      renderedRightPanelSurface.attachment === undefined
+                      ((renderedRightPanelSurface?.kind === "file" &&
+                        renderedRightPanelSurface.attachment === undefined) ||
+                        (renderedRightPanelSurface?.kind === "files" &&
+                          renderedRightPanelSurface.relativePath))
                     )
                   }
                   gitCwd={gitCwd}

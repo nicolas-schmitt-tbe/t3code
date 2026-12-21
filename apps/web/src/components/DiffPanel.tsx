@@ -1,4 +1,4 @@
-import { T, useGT, useMessages, Var, plural, part } from "gt-react";
+import { T, msg, useGT, useMessages, Var, plural, part } from "gt-react";
 import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import type { FileDiffContentsLoader, FileDiffMetadata } from "@pierre/diffs";
@@ -21,6 +21,7 @@ import {
   ChevronDownIcon,
   Columns2Icon,
   FlaskConicalOffIcon,
+  FilesIcon,
   FolderTreeIcon,
   PilcrowIcon,
   Rows3Icon,
@@ -33,6 +34,7 @@ import * as Schema from "effect/Schema";
 import { memo, type MouseEvent, useContext, useEffect, useRef, useState } from "react";
 import { useCodeViewFileReveal } from "./diffs/useCodeViewFileReveal";
 import { useCodeViewScrollRestore } from "./diffs/useCodeViewScrollRestore";
+import { useRightPanelStore } from "~/rightPanelStore";
 import { useFilesystemReadAccess } from "~/state/filesystem";
 import { useOpenInPreferredEditor } from "../editorPreferences";
 import { useFileContextMenuHandler } from "../fileContextMenu";
@@ -1943,6 +1945,22 @@ export default function DiffPanel({
             label={fileTreeOpen ? gt`Hide file tree` : gt`Show file tree`}
           >
             <FolderTreeIcon className="size-3.5" />
+          </SharedTooltipTrigger>
+        )}
+        {panelThreadRef && activeCwd && canReadFiles && (
+          <SharedTooltipTrigger
+            render={
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                aria-label={messages(msg("Files"))}
+                onClick={() => useRightPanelStore.getState().open(panelThreadRef, "files")}
+              />
+            }
+            label={messages(msg("Files"))}
+          >
+            <FilesIcon className="size-3.5" />
           </SharedTooltipTrigger>
         )}
       </div>

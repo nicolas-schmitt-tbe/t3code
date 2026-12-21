@@ -249,6 +249,9 @@ export function resolveActiveReferenceCopyTarget(
         break;
       }
       case "files": {
+        if (activeSurface.relativePath) {
+          return filePathCopyTarget(activeSurface.relativePath, input.workspaceRoot, resolve);
+        }
         const workspaceRoot = input.workspaceRoot?.trim() ?? "";
         if (workspaceRoot.length > 0) {
           const value = formatFilePathForClipboard(workspaceRoot);
