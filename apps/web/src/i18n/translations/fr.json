@@ -24143,5 +24143,12 @@
   "c92bbabf1eecd3d7": "Demandes d’accès à T3 Connect",
   "af82430ae1f4707a": "Afficher une notification lorsqu’une machine demande à rejoindre T3 Connect. Fermer la notification ou refuser la demande suspend les notifications pendant 24 heures.",
   "01a419e11bbdf6df": "Ajouter une machine",
-  "db97f5806fa2df30": "Nom déclaré"
+  "db97f5806fa2df30": "Nom déclaré",
+  "2fb6310fd5b5565b": "Les nouveaux worktrees vont dans un dossier à côté de chaque projet, comme ~/dev/app.worktrees pour ~/dev/app. Les worktrees existants restent où ils sont.",
+  "878c42c85069555c": "Placement des worktrees",
+  "4a77f2d52ec96662": "À côté de chaque projet",
+  "563a0beb4a272ad9": "Dossier partagé",
+  "99780ba5bbe96ce0": "Dossier partagé",
+  "70cb92254f4a9642": "À côté de chaque projet",
+  "097d07618e64477f": "placement worktree à côté de chaque projet dossier partagé"
 }

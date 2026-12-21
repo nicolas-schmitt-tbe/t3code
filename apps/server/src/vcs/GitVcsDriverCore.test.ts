@@ -9249,6 +9249,29 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
           )
           .pipe(Effect.flip);
         assert.match(rootError.detail, /not a drive root/);
+
+        const beside = yield* driver.createWorktree(
+          { cwd, path: null, refName: initialBranch, newRefName: "feature/beside" },
+          { worktreesDirectory, worktreePlacement: "project" },
+        );
+        assert.equal(pathService.dirname(beside.worktree.path), `${cwd}.worktrees`);
+        assert.equal(yield* git(cwd, ["status", "--porcelain"]), "");
+        yield* fileSystem.remove(`${cwd}.worktrees`, { recursive: true });
+
+        const packageRoot = pathService.join(cwd, "packages", "app");
+        yield* fileSystem.makeDirectory(packageRoot, { recursive: true });
+        yield* fileSystem.writeFileString(pathService.join(packageRoot, "index.ts"), "");
+        yield* git(cwd, ["add", "packages"]);
+        yield* git(cwd, ["commit", "-m", "Add a package"]);
+        const packaged = yield* driver.createWorktree(
+          { cwd: packageRoot, path: null, refName: initialBranch, newRefName: "feature/package" },
+          { worktreesDirectory, worktreePlacement: "project" },
+        );
+        assert.equal(
+          pathService.dirname(packaged.worktree.path),
+          pathService.join(worktreesDirectory, "app"),
+        );
+        assert.equal(yield* git(cwd, ["status", "--porcelain"]), "");
       }),
     );
 

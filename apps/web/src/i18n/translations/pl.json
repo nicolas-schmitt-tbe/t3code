@@ -25756,5 +25756,12 @@
   "c92bbabf1eecd3d7": "Prośby o dołączenie do T3 Connect",
   "af82430ae1f4707a": "Wyświetl powiadomienie, gdy maszyna poprosi o dołączenie. Zamknięcie powiadomienia lub odrzucenie prośby wycisza nowe powiadomienia na 24 godziny.",
   "01a419e11bbdf6df": "Dodaj maszynę",
-  "db97f5806fa2df30": "Zgłoszona nazwa"
+  "db97f5806fa2df30": "Zgłoszona nazwa",
+  "2fb6310fd5b5565b": "Nowe worktree trafiają do folderu obok każdego projektu, np. ~/dev/app.worktrees dla ~/dev/app. Istniejące worktree zostają tam, gdzie są.",
+  "878c42c85069555c": "Umieszczenie worktree",
+  "4a77f2d52ec96662": "Obok każdego projektu",
+  "563a0beb4a272ad9": "Folder współdzielony",
+  "99780ba5bbe96ce0": "Folder współdzielony",
+  "70cb92254f4a9642": "Obok każdego projektu",
+  "097d07618e64477f": "worktree umieszczenie obok każdego projektu folder współdzielony"
 }

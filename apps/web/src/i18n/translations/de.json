@@ -24101,5 +24101,12 @@
   "c92bbabf1eecd3d7": "Beitrittsanfragen für T3 Connect",
   "af82430ae1f4707a": "Benachrichtigen, wenn eine Maschine beitreten möchte. Wenn du die Benachrichtigung schließt oder die Anfrage ablehnst, erhältst du 24 Stunden lang keine neuen Benachrichtigungen.",
   "01a419e11bbdf6df": "Maschine hinzufügen",
-  "db97f5806fa2df30": "Gemeldeter Name"
+  "db97f5806fa2df30": "Gemeldeter Name",
+  "2fb6310fd5b5565b": "Neue Worktrees landen in einem Ordner neben jedem Projekt, etwa ~/dev/app.worktrees für ~/dev/app. Bestehende Worktrees bleiben, wo sie sind.",
+  "878c42c85069555c": "Worktree-Ablageort",
+  "4a77f2d52ec96662": "Neben jedem Projekt",
+  "563a0beb4a272ad9": "Gemeinsamer Ordner",
+  "99780ba5bbe96ce0": "Gemeinsamer Ordner",
+  "70cb92254f4a9642": "Neben jedem Projekt",
+  "097d07618e64477f": "worktree ablageort neben jedem projekt gemeinsamer ordner"
 }

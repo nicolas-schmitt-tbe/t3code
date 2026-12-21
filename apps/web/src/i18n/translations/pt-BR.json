@@ -24044,5 +24044,12 @@
   "c92bbabf1eecd3d7": "Solicitações de entrada no T3 Connect",
   "af82430ae1f4707a": "Mostrar uma notificação quando uma máquina solicitar acesso. Dispensar a notificação ou rejeitar a solicitação silencia novas notificações por 24 horas.",
   "01a419e11bbdf6df": "Adicionar máquina",
-  "db97f5806fa2df30": "Nome informado"
+  "db97f5806fa2df30": "Nome informado",
+  "2fb6310fd5b5565b": "Os novos worktrees ficam em uma pasta ao lado de cada projeto, como ~/dev/app.worktrees para ~/dev/app. Os worktrees existentes ficam onde estão.",
+  "878c42c85069555c": "Posição dos worktrees",
+  "4a77f2d52ec96662": "Ao lado de cada projeto",
+  "563a0beb4a272ad9": "Pasta compartilhada",
+  "99780ba5bbe96ce0": "Pasta compartilhada",
+  "70cb92254f4a9642": "Ao lado de cada projeto",
+  "097d07618e64477f": "posição do worktree ao lado de cada projeto pasta compartilhada"
 }
