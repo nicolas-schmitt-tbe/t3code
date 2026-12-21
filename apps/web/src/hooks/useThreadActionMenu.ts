@@ -1,3 +1,4 @@
+import { copyThreadMarkdown } from "../lib/copyThreadMarkdown";
 import {
   joinableGroups,
   openThreadGroupDialog,
@@ -386,6 +387,9 @@ export function useThreadActionMenu(input: {
           return;
         case "copy-thread-id":
           copyThreadIdToClipboard(thread.id, { threadId: thread.id });
+          return;
+        case "copy-thread-markdown":
+          await copyThreadMarkdown(threadRef, m);
           return;
         case "archive": {
           if (confirmThreadArchive) {

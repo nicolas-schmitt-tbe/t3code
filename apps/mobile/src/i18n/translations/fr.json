@@ -14809,5 +14809,7 @@
   "35191466396e93e0": ["+", ["percent"], " % maintenant"],
   "eb1790e015a8b351": ["+", ["percent"], " % Réinitialisation imminente"],
   "8e371011c030c973": ["+", ["percent"], " % dans ", ["duration"]],
-  "69b9a667f6add019": ["Référence dans ", ["source"]]
+  "69b9a667f6add019": ["Référence dans ", ["source"]],
+  "469ec9fe2f08eedd": "Impossible de copier le fil en Markdown",
+  "2921a11be4c39f95": "Copier le fil en Markdown"
 }

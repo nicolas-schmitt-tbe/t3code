@@ -1,3 +1,4 @@
+vi.mock("../lib/copyThreadMarkdown", () => ({ copyThreadMarkdown: vi.fn() }));
 import {
   AuthOrchestrationOperateScope,
   EnvironmentId,

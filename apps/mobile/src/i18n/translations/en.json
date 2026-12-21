@@ -14521,5 +14521,7 @@
   "35191466396e93e0": ["+", ["percent"], "% now"],
   "eb1790e015a8b351": ["+", ["percent"], "% Resets momentarily"],
   "8e371011c030c973": ["+", ["percent"], "% in ", ["duration"]],
-  "69b9a667f6add019": ["Reference in ", ["source"]]
+  "69b9a667f6add019": ["Reference in ", ["source"]],
+  "469ec9fe2f08eedd": "Failed to copy thread as Markdown",
+  "2921a11be4c39f95": "Copy thread as Markdown"
 }

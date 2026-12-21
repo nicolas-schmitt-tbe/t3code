@@ -1,3 +1,4 @@
+import { copyThreadMarkdown } from "../../lib/copyThreadMarkdown";
 import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
@@ -1983,6 +1984,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
     const copyActions: MenuAction[] = [
       { id: "copy-thread", title: gt`Copy thread`, image: "text.bubble" },
       { id: "copy-thread-id", title: gt`Copy thread ID`, image: "doc.on.doc" },
+      { id: "copy-thread-markdown", title: gt`Copy thread as Markdown`, image: "doc.text" },
     ];
     const archiveAction = localized(LEGACY_MENU_ACTIONS[0]!);
     const shared = {
@@ -2127,6 +2129,10 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
         void copyThreadReference(target).then((didCopy) => {
           if (!didCopy) Dialog.alert(target.failureTitle, gt`Try copying this thread again.`);
         });
+      }
+      if (nativeEvent.event === "copy-thread-markdown") {
+        void copyThreadMarkdown({ environmentId: thread.environmentId, threadId: thread.id }, m);
+        return;
       }
       if (nativeEvent.event === "copy-thread-id") {
         copyTextWithHaptic(thread.id, { target: "thread-id" });
