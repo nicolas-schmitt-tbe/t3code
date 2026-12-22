@@ -1,3 +1,4 @@
+import { listenForFind } from "./find.js";
 import { listenForImages } from "./openImage.js";
 import { containedScrollIntoView } from "./scrollIntoView.js";
 import { listenForShortcuts } from "./shortcuts.js";
@@ -131,6 +132,7 @@ if (sheet) {
     if (containScroll) Element.prototype.scrollIntoView = containedScrollIntoView;
     reportHeight();
     listenForImages((message) => window.parent.postMessage(message, "*"));
+    listenForFind();
     listenForShortcuts();
   }
 }

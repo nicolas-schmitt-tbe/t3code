@@ -165,9 +165,13 @@ describe("HtmlRenderDocument", () => {
     await vi.waitFor(() => expect(forwarded).toHaveBeenCalledWith("}"));
   });
 
-  it("forwards Ctrl+F from a focused HTML render inside a thread pop-out", async () => {
+  it("searches inside a focused HTML render in a thread pop-out", async () => {
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
-    const html = injectHtmlRenderBootstrap(`<!doctype html><html><body><p>Ready</p><script>
+    const html =
+      injectHtmlRenderBootstrap(`<!doctype html><html><body><p>Ready</p><p>READY</p><p hidden>ready</p><script>
+      addEventListener("input", () => {
+        parent.postMessage({ hits: CSS.highlights.get("t3-results")?.size }, "*");
+      });
       addEventListener("message", (event) => {
         if (event.data?.params?.shortcuts) parent.postMessage("shortcuts-received", "*");
       });
@@ -182,7 +186,9 @@ describe("HtmlRenderDocument", () => {
     const popoutWindow = popout.contentWindow;
     if (popoutWindow === null) throw new Error("expected pop-out iframe window");
     const receivedShortcuts = vi.fn();
+    const found = vi.fn();
     const onPopoutMessage = (event: MessageEvent) => {
+      if (event.data?.hits !== undefined) found(event.data.hits);
       if (event.data === "shortcuts-received") receivedShortcuts();
     };
     popoutWindow.addEventListener("message", onPopoutMessage);
@@ -221,18 +227,22 @@ describe("HtmlRenderDocument", () => {
       });
     }
     await vi.waitFor(() => expect(popoutWindow.document.activeElement).toBe(renderFrame));
-    // Ctrl (2); as by default, mod+f is bound to both chat.find and preview.find.
+    // Meta (4) or Ctrl (2); as by default, mod+f is bound to both chat.find and preview.find.
+    // The render runs on the real platform, not the one mocked above.
+    const modifiers = /Mac/.test(navigator.userAgent) ? 4 : 2;
     for (const type of ["rawKeyDown", "keyUp"] as const) {
       await cdp().send("Input.dispatchKeyEvent", {
         type,
-        modifiers: 2,
+        modifiers,
         key: "f",
         code: "KeyF",
         windowsVirtualKeyCode: 70,
       });
     }
 
-    await vi.waitFor(() => expect(forwarded).toHaveBeenCalledWith("f"));
+    await cdp().send("Input.insertText", { text: "ready" });
+    await vi.waitFor(() => expect(found).toHaveBeenCalledWith(2));
+    expect(forwarded).not.toHaveBeenCalledWith("f");
   });
 
   it("opens the visible image beneath opacity-zero stacked images", async () => {
