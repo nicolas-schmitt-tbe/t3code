@@ -2912,6 +2912,7 @@ export function makeClaudeQueryOptions(input: {
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
+  readonly hooks?: ClaudeQueryOptions["hooks"];
   // Flag settings, because a user's settings.json env beats the process env in Claude Code.
   readonly toolSearchOverride?: "true";
   /**
@@ -3088,9 +3089,10 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || browserInstructions || input.onStop !== undefined
+    ...(input.hooks || deviceInstructions || browserInstructions || input.onStop !== undefined
       ? {
           hooks: {
+            ...input.hooks,
             ...(deviceInstructions || browserInstructions
               ? {
                   SubagentStart: [
@@ -7845,6 +7847,37 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           return Queue.offer(events, event).pipe(Effect.asVoid);
         };
 
+        // EnterWorktree/ExitWorktree move the live process without a T3 handoff.
+        let liveSession = session;
+        const moveSession = Effect.fn("ClaudeAdapter.moveSession")(function* (
+          cwd: string,
+          cwdChangeSource: string | undefined,
+        ) {
+          if (cwd === liveSession.cwd && cwdChangeSource === liveSession.cwdChangeSource) return;
+          const { cwdChangeSource: _previousSource, ...rest } = liveSession;
+          liveSession = {
+            ...rest,
+            cwd,
+            ...(cwdChangeSource === undefined ? {} : { cwdChangeSource }),
+            updatedAt: yield* DateTime.now,
+          };
+          yield* emitProviderEvent({
+            type: "provider_session.updated",
+            driver: CLAUDE_PROVIDER,
+            providerSession: liveSession,
+          });
+        });
+        const onWorktreeTool: HookCallback = (hookInput) =>
+          runPromise(
+            Effect.gen(function* () {
+              // Subagent worktrees do not move the root session.
+              if (hookInput.agent_id !== undefined || hookInput.cwd.length === 0) return {};
+              const turn = yield* Ref.get(activeTurn);
+              const source = turn?.input.runtimePolicy.cwd ?? undefined;
+              if (source !== undefined) yield* moveSession(hookInput.cwd, source);
+              return {};
+            }),
+          );
         // `launch` describes the next turn, so an open turn (one being stopped too) never shows it.
         const nextTurnLaunches = () => {
           const live = Ref.getUnsafe(queryContext);
@@ -7861,7 +7894,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             type: "provider_session.updated",
             driver: CLAUDE_PROVIDER,
             providerSession: {
-              ...session,
+              ...liveSession,
               ...(phase === undefined ? {} : { startupPhase: phase }),
               updatedAt: yield* DateTime.now,
             },
@@ -16226,6 +16259,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),
             claudeInChrome,
+            hooks: {
+              PostToolUse: [{ matcher: "^(EnterWorktree|ExitWorktree)$", hooks: [onWorktreeTool] }],
+            },
           });
           if (shouldResume) {
             yield* adoptClaudeSessionTaskList({
@@ -16289,6 +16325,8 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
                 : Effect.void,
             ),
           );
+          // A new process starts at its requested cwd, not where the previous one moved.
+          yield* moveSession(queryOptions.cwd ?? process.cwd(), undefined);
           // A new session's spawn applied this turn's title. A resume keeps the session's stored
           // title, so the last applied one stays authoritative until a turn compares again.
           if (!shouldResume) {
@@ -18002,7 +18040,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           providerSessionId: input.providerSessionId,
           get providerSession() {
             const phase = reportedStartupPhase ?? (nextTurnLaunches() ? "launch" : undefined);
-            return phase === undefined ? session : { ...session, startupPhase: phase };
+            return phase === undefined ? liveSession : { ...liveSession, startupPhase: phase };
           },
           getModelContextWindow: (selection) => claudeContextWindow(selection) ?? undefined,
           events: Stream.fromEffectRepeat(Queue.take(events)),

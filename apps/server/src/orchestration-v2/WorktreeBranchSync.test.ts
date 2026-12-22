@@ -1,20 +1,39 @@
 import { assert, it } from "@effect/vitest";
-import { ThreadId, type OrchestrationV2ServerCommand } from "@t3tools/contracts";
+import {
+  EventId,
+  type OrchestrationV2DomainEvent,
+  type OrchestrationV2ServerCommand,
+  ProviderSessionId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Quiescence from "@t3tools/shared/Quiescence";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
+import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ProjectService from "../project/ProjectService.ts";
+import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
+import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapterSupport.ts";
+import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as WorktreeBranchSync from "./WorktreeBranchSync.ts";
-import { makeThread, threadCreatedEvent } from "../../testkit/PersistenceFixtures.ts";
+import {
+  makeProviderSession,
+  makeRun,
+  makeThread,
+  runEvent,
+  threadCreatedEvent,
+} from "../../testkit/PersistenceFixtures.ts";
 import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
 
 it.effect(
@@ -137,6 +156,116 @@ it.effect(
             ["archived", "union", "t3/bfc349ae", "/worktree"],
           ],
         );
+      }).pipe(Effect.provide(layer));
+    }),
+);
+
+it.effect(
+  "follows a provider's worktree move after the run's capture, retrying a refused move",
+  () =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const threadId = ThreadId.make("moved");
+      const steps = yield* Queue.unbounded<string>();
+      const events = yield* Queue.unbounded<OrchestrationV2DomainEvent>();
+      const quiescence = Quiescence.makeController();
+      let refusals = 1;
+      const baseRuntime = ProviderReplayHarness.layerWithRegistry(
+        { name: "worktree-move-follow" },
+        ProviderAdapterRegistry.layerFromAdapters([]),
+        { databaseLayer: SqlitePersistence.layerMemory, runEffectWorker: false },
+      );
+      const layerDecorated = Layer.mergeAll(
+        Layer.effect(
+          ThreadManagement.ThreadManagementService,
+          Effect.map(ThreadManagement.ThreadManagementService, (threads) =>
+            ThreadManagement.ThreadManagementService.of({
+              ...threads,
+              streamDomainEvents: Stream.fromQueue(events),
+              dispatch: (command) =>
+                Effect.gen(function* () {
+                  assert.equal(command.type, "thread.metadata.update");
+                  if (command.type !== "thread.metadata.update") throw new Error("Unexpected");
+                  yield* Queue.offer(steps, `move:${command.worktreePath}:${command.branch}`);
+                  if (refusals-- > 0) {
+                    return yield* new Orchestrator.OrchestratorDispatchError({
+                      commandId: command.commandId,
+                      commandType: command.type,
+                      cause: "This thread is still saving a checkpoint.",
+                    });
+                  }
+                  return { sequence: 1, storedEvents: [] };
+                }),
+            }),
+          ),
+        ),
+        Layer.effect(
+          EffectOutbox.EffectOutboxV2,
+          Effect.map(EffectOutbox.EffectOutboxV2, (outbox) =>
+            EffectOutbox.EffectOutboxV2.of({
+              ...outbox,
+              awaitSettled: (effectId) => Queue.offer(steps, effectId).pipe(Effect.asVoid),
+            }),
+          ),
+        ),
+      ).pipe(Layer.provide(baseRuntime));
+      const layer = Layer.mergeAll(
+        baseRuntime,
+        layerDecorated,
+        Layer.succeed(Quiescence.Quiescence, quiescence.tracker),
+        Layer.succeed(GitWorkflowService.GitWorkflowService, {
+          currentBranch: () => Effect.succeed("claude-tree"),
+        } as unknown as GitWorkflowService.GitWorkflowService["Service"]),
+        Layer.succeed(ProjectService.ProjectService, {
+          getById: () => Effect.succeedSome({ workspaceRoot: "/project" }),
+        } as unknown as ProjectService.ProjectService["Service"]),
+        Layer.succeed(VcsStatusBroadcaster.VcsStatusBroadcaster, {
+          streamBranchChanges: Stream.empty,
+        } as unknown as VcsStatusBroadcaster.VcsStatusBroadcaster["Service"]),
+        FileSystem.layerNoop({ realPath: (path) => Effect.succeed(path) }),
+      );
+
+      yield* Effect.gen(function* () {
+        const sink = yield* EventSink.EventSinkV2;
+        const session = makeProviderSession(ProviderSessionId.make("session:moved"), now, {
+          cwd: "/tree",
+          cwdChangeSource: "/project",
+          capabilities: ClaudeProviderCapabilities,
+        });
+        const sessionEvent = {
+          id: EventId.make("event:moved-session"),
+          type: "provider-session.updated" as const,
+          threadId,
+          driver: session.driver,
+          providerInstanceId: session.providerInstanceId,
+          occurredAt: now,
+          payload: session,
+        };
+        const run = makeRun(threadId, RunId.make("run:moved"), now, { status: "completed" });
+        yield* sink.write({
+          events: [
+            threadCreatedEvent("event:moved-thread", makeThread(threadId, now), now),
+            {
+              ...sessionEvent,
+              id: EventId.make("event:moved-attached"),
+              type: "provider-session.attached",
+            },
+            runEvent("event:moved-run", "run.created", run),
+          ],
+        });
+        yield* Layer.build(WorktreeBranchSync.layer);
+        const ended = runEvent("event:moved-ended", "run.updated", run);
+
+        yield* Queue.offer(events, sessionEvent);
+        assert.equal(yield* Queue.take(steps), "move:/tree:claude-tree");
+        yield* Queue.offer(events, ended);
+        assert.equal(yield* Queue.take(steps), "effect:checkpoint.capture:run:moved");
+        assert.equal(yield* Queue.take(steps), "move:/tree:claude-tree");
+        yield* quiescence.awaitIdle;
+        // Followed, so a later run has nothing left to follow.
+        yield* Queue.offer(events, ended);
+        yield* Queue.offer(events, sessionEvent);
+        assert.equal(yield* Queue.take(steps), "move:/tree:claude-tree");
       }).pipe(Effect.provide(layer));
     }),
 );
