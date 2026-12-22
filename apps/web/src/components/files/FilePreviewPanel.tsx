@@ -121,9 +121,9 @@ import FileBrowserPanel from "./FileBrowserPanel";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
 import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
-import { ChunkedMarkdown } from "./ChunkedMarkdown";
+import { MarkdownReview } from "./MarkdownReview";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
-import { splitMarkdown } from "@t3tools/shared/markdownChunks";
+
 import {
   type FileCommentAnnotationEntry,
   type FileCommentAnnotationGroup,
@@ -1050,13 +1050,40 @@ function EditableFileSurface({
   const messages = useMessages();
   const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
   const removeReviewComment = useComposerDraftStore((store) => store.removeReviewComment);
-  const promptCommentIds = new Set(
-    useComposerDraftStore(
-      (store) =>
-        store.getComposerDraft(composerDraftTarget)?.reviewComments ?? EMPTY_REVIEW_COMMENTS,
-    ).map((comment) => comment.id),
+  const queued = useComposerDraftStore(
+    (store) => store.getComposerDraft(composerDraftTarget)?.reviewComments ?? EMPTY_REVIEW_COMMENTS,
   );
-  const [lineAnnotations, setLineAnnotations] = useState<FileCommentLineAnnotation[]>([]);
+  const promptCommentIds = new Set(queued.map((comment) => comment.id));
+  const [lineAnnotations, setLineAnnotations] = useState<FileCommentLineAnnotation[]>(() => {
+    const restored: FileCommentLineAnnotation[] = [];
+    for (const comment of queued) {
+      if (comment.sectionId !== `file:${relativePath}` || !comment.text) continue;
+      const startLine = comment.startIndex + 1;
+      const endLine = comment.endIndex + 1;
+      if (
+        buildFileReviewComment({
+          id: comment.id,
+          filePath: relativePath,
+          contents,
+          startLine,
+          endLine,
+          text: comment.text,
+        }).diff !== comment.diff
+      )
+        continue;
+      const entry: FileCommentAnnotationEntry = {
+        id: comment.id,
+        kind: "comment",
+        startLine,
+        endLine,
+        text: comment.text,
+      };
+      const existing = restored.find((row) => row.lineNumber === endLine);
+      if (existing) existing.metadata.entries.push(entry);
+      else restored.push({ lineNumber: endLine, metadata: { entries: [entry] } });
+    }
+    return restored;
+  });
   const [selectionOverride, setSelectionOverride] = useState<FileSelectionOverride | null>(null);
   const selectedRange =
     selectionOverride?.revealRequestId === revealRequestId ? selectionOverride.range : null;
@@ -1452,6 +1479,7 @@ function EditableFileSurface({
 }
 
 function RenderedMarkdownSurface({
+  composerDraftTarget,
   environmentId,
   cwd,
   relativePath,
@@ -1463,7 +1491,6 @@ function RenderedMarkdownSurface({
 }: Omit<
   EditableFileSurfaceProps,
   | "resolvedTheme"
-  | "composerDraftTarget"
   | "revealLine"
   | "revealRequestId"
   | "wordWrap"
@@ -1476,7 +1503,7 @@ function RenderedMarkdownSurface({
 }) {
   const saveTarget = { environmentId, cwd, relativePath };
   useFileSaveSession(saveTarget, onPendingChange);
-  const math = useClientSettings((settings) => settings.mathRenderingEnabled);
+
   const onTaskListChange = readOnly
     ? undefined
     : ({ markerOffset, checked }: { readonly markerOffset: number; readonly checked: boolean }) => {
@@ -1489,8 +1516,9 @@ function RenderedMarkdownSurface({
       };
 
   return (
-    <ChunkedMarkdown
-      {...splitMarkdown(contents, undefined, { math, mathHtmlBlocks: true })}
+    <MarkdownReview
+      contents={contents}
+      composerDraftTarget={composerDraftTarget}
       cwd={cwd}
       relativePath={relativePath}
       threadRef={threadRef}
@@ -2361,6 +2389,7 @@ function FilePreviewPanelContent({
               </Suspense>
             ) : isMarkdown && renderMarkdown ? (
               <RenderedMarkdownSurface
+                composerDraftTarget={composerDraftTarget}
                 key={relativePath}
                 environmentId={environmentId}
                 cwd={cwd}

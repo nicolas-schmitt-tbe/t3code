@@ -1362,3 +1362,45 @@ describe("source file highlight quoting", () => {
     );
   });
 });
+
+it("keeps a rendered selection on the right source lines when repeated text appears in another chunk", async () => {
+  using _settings = setup();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  using _style = { [Symbol.dispose]: () => style.remove() };
+  const contents =
+    "# Plan\n\nSame **decision**\n\n" + "context ".repeat(600) + "\n\nSame **decision**\n";
+  await using screen = await render(
+    <div style={{ height: 600, width: 800, display: "flex", flexDirection: "column" }}>
+      {markdownPreview(false, contents, "review.md")}
+    </div>,
+  );
+  await vi.waitFor(() => expect(screen.container.querySelectorAll("strong")).toHaveLength(2));
+  const target = screen.container.querySelectorAll("strong")[1]!;
+  await userEvent.dblClick(target);
+  const action = await vi.waitFor(() => {
+    const button = document.querySelector<HTMLButtonElement>('[aria-label="Comment on selection"]');
+    expect(button).not.toBeNull();
+    return button!;
+  });
+  await userEvent.click(action);
+  await userEvent.fill(
+    screen.getByRole("textbox", { name: "Comment on lines L7" }),
+    "Please explain",
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Comment", exact: true }));
+  expect(
+    useComposerDraftStore.getState().getComposerDraft(threadRef)?.reviewComments,
+  ).toContainEqual(
+    expect.objectContaining({
+      rangeLabel: "L7",
+      diff: "Same **decision**",
+      text: "Please explain",
+    }),
+  );
+  expect(target.closest("[data-review-mark]")).not.toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Show markdown source" }));
+  await expect.element(screen.getByText("Please explain")).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Delete comment" }));
+});

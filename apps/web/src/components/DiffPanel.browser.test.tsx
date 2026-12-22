@@ -60,6 +60,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("~/state/server", () => ({
+  environmentServerConfigsAtom: Atom.make(new Map()),
   serverEnvironment: { configValueAtom: () => state.config },
 }));
 vi.mock("~/state/review", () => ({
@@ -85,6 +86,8 @@ vi.mock("~/state/entities", () => ({
       ? null
       : { projectId: state.thread.projectId, worktreePath: state.thread.worktreePath },
   useProject: () => state.project,
+  useProjects: () => [],
+  useServerConfigs: () => new Map(),
   useThreadCheckpointSummaries: () => state.checkpoints,
   useQuietThreadVisibleTurnItems: () => [],
   useQuietThreadProjection: () => null,
@@ -1047,4 +1050,90 @@ it("edits only the working side of a split diff", async () => {
     selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, context.threadRef)
       .activeSurfaceId,
   ).toBe("files");
+});
+it("reviews a rendered Markdown addition", async () => {
+  using context = setup("origin/orphan");
+  state.checkpoints = [
+    {
+      runId: "run",
+      checkpointTurnCount: 1,
+      checkpointRef: "ref",
+      status: "ready",
+      files: [],
+      assistantMessageId: null,
+      completedAt: "2026-01-01T00:00:00Z",
+    },
+  ];
+  state.checkpointDiff = {
+    diff: "diff --git a/plan.md b/plan.md\nnew file mode 100644\n--- /dev/null\n+++ b/plan.md\n@@ -0,0 +1 @@\n+# Decision\n",
+  };
+  useDiffPanelStore.getState().selectTurn(context.threadRef, RunId.make("run"));
+  await using screen = await render(
+    <RegistryContext.Provider value={context.registry}>
+      <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
+        <DiffPanel
+          threadRef={context.threadRef}
+          composerDraftTarget={context.threadRef}
+          workspaceMutationId={null}
+          visible
+        />
+      </div>
+    </RegistryContext.Provider>,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Show rendered markdown" }));
+  await expect.element(screen.getByRole("heading", { name: "Decision" })).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Show markdown source" }));
+  await expect
+    .element(screen.getByRole("button", { name: "Show rendered markdown" }))
+    .toBeVisible();
+});
+it("reviews a rendered partial Markdown diff", async () => {
+  using context = setup("origin/orphan");
+  state.split = true;
+  const path = "editable.md";
+  const metadata = preview();
+  const source = {
+    ...metadata.sources[0]!,
+    files: [{ path, previousPath: null, additions: 1, deletions: 1 }],
+  };
+
+  state.previews.set("main", Atom.make(AsyncResult.success({ ...metadata, sources: [source] })));
+  state.patch = Atom.make(
+    AsyncResult.success({
+      ...source,
+      diff: `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -2 +2 @@\n-before\n+after\n`,
+    }),
+  );
+  useDiffPanelStore.getState().selectBranchBaseRef(context.threadRef, "main");
+
+  await using screen = await render(
+    <RegistryContext.Provider value={context.registry}>
+      <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
+        <DiffPanel
+          threadRef={context.threadRef}
+          composerDraftTarget={context.threadRef}
+          workspaceMutationId="mut-1"
+          visible
+        />
+      </div>
+    </RegistryContext.Provider>,
+  );
+
+  const addedLine = screen.getByText("after", { exact: true });
+  await expect.element(addedLine).toBeVisible();
+  state.write.mockResolvedValue(AsyncResult.success(undefined));
+  state.load.mockResolvedValue(
+    AsyncResult.success({
+      oldContents: " # **Introduction**\nbefore\ntail\n",
+      newContents: " # **Introduction**\nafter\ntail\n",
+    }),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Show rendered markdown" }));
+  await expect.element(screen.getByRole("heading", { name: "Introduction" })).toBeVisible();
+  await userEvent.dblClick(screen.container.querySelector("h1 strong")!);
+  await userEvent.click(page.getByRole("button", { name: "Quote selection in composer" }));
+  expect(
+    useComposerDraftStore.getState().getComposerDraft(context.threadRef)?.reviewComments[0]
+      ?.selection,
+  ).toMatchObject({ start: 1, end: 1, side: "additions" });
 });

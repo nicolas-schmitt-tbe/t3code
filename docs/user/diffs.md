@@ -29,6 +29,8 @@ You can also open files from agent file links, the file picker, or the Diff pane
 
 Select lines in any diff or workspace file to leave a review comment. Comments attach to your composer as inline context chips so you can collect feedback across multiple files and send it to the agent in one message.
 
+In a Markdown file, choose **Show rendered markdown** (the eye icon), select text, then choose **Comment**. The highlight covers the source block, such as a paragraph or table row. In Diff, the preview shows the resulting document. Choose **Show markdown source** to return to the changes.
+
 ## Diff settings
 
 Configure defaults in **Settings → Diffs & pull requests**:
