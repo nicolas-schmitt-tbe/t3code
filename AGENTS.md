@@ -157,3 +157,81 @@ Read the matching doc before changing code in that area; code review enforces th
 - No continuously repainting animations; they peg the GPU on high-refresh displays.
 - Security matters, but do not over-index on dev-mode or maintainer-only features. Read [SECURITY.md](SECURITY.md) before auditing or triaging reports.
 - If a rule here fights the task in front of you, say so loudly and get a human sign-off before breaking it.
+
+## Fork workflow
+
+This checkout is a personal fork of `pingdotgg/t3code`. Its changes are not sent upstream, but it keeps taking upstream updates. For fork work, this section wins over anything above that conflicts with it.
+
+Fork changes are a linear stack of commits on top of upstream `main`. Update by rebasing the stack; never merge upstream into it.
+
+### Layers
+
+Each branch is stacked on the one above it:
+
+| Branch          | Contents                       | Commit rule                                                  |
+| --------------- | ------------------------------ | ------------------------------------------------------------ |
+| `main`          | Exact mirror of upstream       | Never commit here                                            |
+| `fork/prs`      | Cherry-picked upstream PRs     | One commit per PR, original author kept, `Upstream-PR: #<n>` |
+| `fork/fixes`    | Our fixes for upstream issues  | One commit per issue, `Upstream-Issue: #<n>`                 |
+| `fork/features` | Our own features               | One commit per feature                                       |
+| `craft`         | Warcraft theme, icon, launcher | Scope `craft`; nothing in a lower layer may depend on it     |
+
+If the `fork/*` branches do not exist yet, the stack has not been split: everything is on `craft`. Do not create or reorder layers unless asked.
+
+### Commits
+
+- Follow [Conventional Commits](https://www.conventionalcommits.org): `type(scope): summary`, for example `fix(server): keep live Claude process across turn flips` or `feat(craft): add village scenery`.
+- One concern per commit, in the lowest layer it belongs to. Split shared files (`ChatView.tsx`, translations) by hunk instead of mixing layers.
+- Put `Upstream-PR:` and `Upstream-Issue:` in the trailer block at the end of the message. Do not put a bare `(#<n>)` in the title: it does not say whether it is a PR or an issue. Older commits do this, so look the number up before relying on it.
+- Amend an existing change with `git commit --fixup <sha>` and an autosquash rebase, so each change stays one commit.
+- Stage explicit paths, never `git add .` or `git add -A`. Do not commit game installers, executables or raw `.mdx`/`.dds` files; commit only converted assets the app loads.
+
+### One-time setup
+
+```sh
+git remote add upstream https://github.com/pingdotgg/t3code.git
+git config rerere.enabled true
+git config rebase.updateRefs true
+git config rebase.autosquash true
+```
+
+### Taking an upstream update
+
+1. Start from a clean working tree. Back up, then update the mirror:
+
+   ```sh
+   old_main=$(git rev-parse main)
+   backup="backup/craft-$(date +%F-%H%M)"
+   git tag "$backup" craft
+   git fetch upstream
+   git switch main && git merge --ff-only upstream/main
+   git switch craft
+   ```
+
+2. **Before rebasing, check every fork commit for redundancy** (`git log --reverse main..craft`):
+   - `git cherry -v main craft` marks commits whose exact patch is already upstream with `-`. A `+` proves nothing: upstream may have merged a revised version.
+   - `Upstream-PR`: run `gh pr view <n> --repo pingdotgg/t3code --json state,mergeCommit`. If merged, confirm `main` contains it with `git merge-base --is-ancestor <mergeCommit> main`.
+   - `Upstream-Issue`: run `gh issue view <n> --repo pingdotgg/t3code --json state,stateReason,closedByPullRequestsReferences`. A closed issue is not proof of a fix; find the change that fixed it.
+   - No trailer: look for equivalent upstream work in `git log "$old_main"..main -- <files the commit touches>`.
+
+3. Compare the upstream code with the fork commit, then decide:
+   - **Fully covered:** drop the fork commit and keep upstream's version, even if the implementation differs.
+   - **Partly covered:** keep only the behavior upstream lacks and update the commit message.
+   - **Unsure:** keep it and ask.
+
+4. Rebase with `git rebase main`. Git drops exact duplicates itself. When it stops on a commit you found redundant, run `git rebase --skip`. A redundant commit can also apply without a conflict, so remove those explicitly:
+
+   ```sh
+   GIT_SEQUENCE_EDITOR="sed -i.bak '/^pick <short-sha>/d'" git rebase -i main
+   ```
+
+   Never skip a commit just because it conflicts. For translation conflicts, keep both sides' keys, then run `vp run i18n:generate` and `vp run i18n:check`.
+
+5. Verify with `git range-diff "$old_main..$backup" main..craft`: only the commits you meant to drop may be missing. Then run `vp run check:changed` and the tests for conflicted files.
+
+6. Report each dropped or reduced commit with the upstream PR or commit that replaced it. Keep the backup tag until the user confirms the result.
+
+### Pushing
+
+- Push only when asked, and use `--force-with-lease` for rewritten layers.
+- `origin` is a public repository. Never push `craft`, its backup tags, or any commit containing Warcraft assets to it; they belong in a separate private repository.
