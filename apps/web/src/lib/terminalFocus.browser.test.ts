@@ -116,7 +116,7 @@ function mountThread(threadId: string, environmentId = "env") {
 
 describe("thread focus restoration", () => {
   it.each(["composer", "drawer", "panel", "remounted composer"] as const)(
-    "restores %s focus when returning to a thread with both terminals open",
+    "focuses the composer when returning after using %s",
     (control) => {
       using thread = mountThread(`return-${control}`);
       using drawer = thread.mountTerminal("drawer");
@@ -142,22 +142,25 @@ describe("thread focus restoration", () => {
       using remountedThread = remount ? mountThread(`return-${control}`) : undefined;
       const returnedThread = remountedThread ?? thread;
       returnedThread.root.hidden = false;
-      using remountedDrawer = returnedThread.mountTerminal("drawer");
+      using _remountedDrawer = returnedThread.mountTerminal("drawer");
       using remountedPanel = returnedThread.mountTerminal("panel");
       if (control === "panel") document.body.append(remountedPanel.input);
       using _leave = { [Symbol.dispose]: returnedThread.enter() };
-      const expected =
-        control === "composer" || remount
-          ? returnedThread.composer
-          : control === "drawer"
-            ? remountedDrawer.input
-            : remountedPanel.input;
-
-      expect(document.activeElement).toBe(expected);
+      expect(document.activeElement).toBe(returnedThread.composer);
     },
   );
 
-  it("keeps an explicit terminal navigation request ahead of remembered composer focus", () => {
+  it("keeps focus when opening the drawer mounted its terminal before the effect reran", () => {
+    using thread = mountThread("open-drawer");
+    const leave = thread.enter();
+    focusTerminal(thread.ref, "drawer");
+    using drawer = thread.mountTerminal("drawer");
+    leave();
+    using _leave = { [Symbol.dispose]: thread.enter() };
+    expect(document.activeElement).toBe(drawer.input);
+  });
+
+  it("keeps an explicit terminal navigation request ahead of composer focus", () => {
     using thread = mountThread("explicit-reveal");
     using _drawer = thread.mountTerminal("drawer");
     using panel = thread.mountTerminal("panel");
@@ -172,11 +175,11 @@ describe("thread focus restoration", () => {
     expect(document.activeElement).toBe(panel.input);
   });
 
-  it("falls back to the composer when the remembered drawer terminal was closed", () => {
+  it("focuses the composer when the drawer was closed", () => {
     using thread = mountThread("closed-remembered");
     using drawer = thread.mountTerminal("drawer");
     const leave = thread.enter();
-    expect(document.activeElement).toBe(drawer.input);
+    drawer.input.focus();
     leave();
     useTerminalUiStateStore.getState().setTerminalOpen(thread.ref, false);
     thread.drawerState.visible = false;
@@ -190,7 +193,7 @@ describe("thread focus restoration", () => {
     (interaction) => {
       using thread = mountThread(`cancel-pending-${interaction}`);
       using _leave = { [Symbol.dispose]: thread.enter() };
-      if (interaction !== "focus") thread.composer.focus();
+      if (interaction === "focus") thread.composer.blur();
 
       focusTerminal(thread.ref, "drawer");
       if (interaction === "focus") {
