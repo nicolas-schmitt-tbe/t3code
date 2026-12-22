@@ -1,3 +1,4 @@
+import { DEFAULT_ISSUE_WORK_PROMPT } from "@t3tools/client-runtime/issue-agent-tasks";
 import {
   T3_TOOLS_TITLE,
   alwaysAllowedCount,
@@ -87,6 +88,7 @@ const PAGE_PROJECT_KEYS: Record<ServerSettingsPage, readonly ProjectScopedServer
     "branchNamingMode",
     "branchNamePrefix",
     "branchNameInstructions",
+    "issueWorkPrompt",
   ],
   maintenance: ["continueThreadsAfterServerUpdate"],
 };
@@ -270,6 +272,8 @@ function AutoSettleDaysField(props: {
 
 function BranchNamingSettings(props: {
   readonly mode: BranchNamingMode | null;
+  readonly prompt: string | null;
+  readonly promptDisabled: boolean;
   readonly prefix: string | null;
   readonly instructions: string | null;
   readonly disabled: Readonly<Record<"mode" | "prefix" | "instructions", boolean>>;
@@ -278,24 +282,38 @@ function BranchNamingSettings(props: {
 }) {
   const theme = useTheme();
   const m = useMessages();
-  type Field = "branchNamePrefix" | "branchNameInstructions";
+  type Field = "branchNamePrefix" | "branchNameInstructions" | "issueWorkPrompt";
   const drafts = useRef<Partial<Record<Field, { text: string; over: string | null }>>>({});
   const onChangeRef = useRef(props.onChange);
-  const savedRef = useRef({ prefix: props.prefix, instructions: props.instructions });
+  const savedRef = useRef({
+    prefix: props.prefix,
+    instructions: props.instructions,
+    prompt: props.prompt,
+  });
   useEffect(() => {
     onChangeRef.current = props.onChange;
-    savedRef.current = { prefix: props.prefix, instructions: props.instructions };
+    savedRef.current = {
+      prefix: props.prefix,
+      instructions: props.instructions,
+      prompt: props.prompt,
+    };
   });
 
   const [prefixDirty, setPrefixDirty] = useState(false);
+  const [promptDirty, setPromptDirty] = useState(false);
   const [instructionsDirty, setInstructionsDirty] = useState(false);
 
   const edit = (field: Field, text: string) => {
     const saved =
-      field === "branchNamePrefix" ? savedRef.current.prefix : savedRef.current.instructions;
+      field === "issueWorkPrompt"
+        ? savedRef.current.prompt
+        : field === "branchNamePrefix"
+          ? savedRef.current.prefix
+          : savedRef.current.instructions;
     drafts.current[field] = { text, over: saved };
     const dirty = saved === null || text.trim() !== saved;
     if (field === "branchNamePrefix") setPrefixDirty(dirty);
+    else if (field === "issueWorkPrompt") setPromptDirty(dirty);
     else setInstructionsDirty(dirty);
   };
 
@@ -303,9 +321,14 @@ function BranchNamingSettings(props: {
     const draft = drafts.current[field];
     delete drafts.current[field];
     if (field === "branchNamePrefix") setPrefixDirty(false);
+    else if (field === "issueWorkPrompt") setPromptDirty(false);
     else setInstructionsDirty(false);
     const saved =
-      field === "branchNamePrefix" ? savedRef.current.prefix : savedRef.current.instructions;
+      field === "issueWorkPrompt"
+        ? savedRef.current.prompt
+        : field === "branchNamePrefix"
+          ? savedRef.current.prefix
+          : savedRef.current.instructions;
     if (draft === undefined || draft.over !== saved) return {};
     const value = draft.text.trim();
     return saved === null || value !== saved ? { [field]: value } : {};
@@ -337,6 +360,15 @@ function BranchNamingSettings(props: {
             ? { branchNameInstructions: v }
             : {};
         })(),
+        ...(() => {
+          const d = drafts.current.issueWorkPrompt;
+          delete drafts.current.issueWorkPrompt;
+          if (d === undefined || d.over !== savedRef.current.prompt) return {};
+          const v = d.text.trim();
+          return savedRef.current.prompt === null || v !== savedRef.current.prompt
+            ? { issueWorkPrompt: v }
+            : {};
+        })(),
       };
       if (Object.keys(patch).length > 0) onChangeRef.current(patch);
     },
@@ -344,98 +376,139 @@ function BranchNamingSettings(props: {
   );
 
   return (
-    <GroupedSection
-      title={
-        props.mode === null
-          ? `${m(msg("Worktree branch naming"))} · ${m(msg("Mixed"))}`
-          : m(msg("Worktree branch naming"))
-      }
-      {...(props.footer === undefined ? {} : { footer: props.footer })}
-    >
-      {BranchNamingMode.literals.map((mode) => (
-        <ChoiceRow
-          key={mode}
-          title={m(BRANCH_NAMING_MODES[mode].title)}
-          description={m(BRANCH_NAMING_MODES[mode].description)}
-          selected={props.mode === mode}
-          disabled={props.disabled.mode}
-          onPress={() => props.onChange({ branchNamingMode: mode })}
-        />
-      ))}
-      {props.mode === "static" ? (
-        <View
-          key={`prefix:${props.prefix ?? "mixed"}`}
-          layout={{ gap: 8, paddingLeft: 18, paddingRight: 18, paddingTop: 12, paddingBottom: 14 }}
-        >
+    <>
+      <GroupedSection
+        title={
+          props.mode === null
+            ? `${m(msg("Worktree branch naming"))} · ${m(msg("Mixed"))}`
+            : m(msg("Worktree branch naming"))
+        }
+        {...(props.footer === undefined ? {} : { footer: props.footer })}
+      >
+        {BranchNamingMode.literals.map((mode) => (
+          <ChoiceRow
+            key={mode}
+            title={m(BRANCH_NAMING_MODES[mode].title)}
+            description={m(BRANCH_NAMING_MODES[mode].description)}
+            selected={props.mode === mode}
+            disabled={props.disabled.mode}
+            onPress={() => props.onChange({ branchNamingMode: mode })}
+          />
+        ))}
+        {props.mode === "static" ? (
+          <View
+            key={`prefix:${props.prefix ?? "mixed"}`}
+            layout={{
+              gap: 8,
+              paddingLeft: 18,
+              paddingRight: 18,
+              paddingTop: 12,
+              paddingBottom: 14,
+            }}
+          >
+            <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
+              {m(
+                msg`Use ${{ short: "t3" }} or ${{ slash: "t3/" }} for ${{ example: "t3/add-search" }}. Leave empty for no prefix.`,
+              )}
+            </Text>
+            <View
+              layout={{ paddingLeft: 12, paddingRight: 12, paddingTop: 6, paddingBottom: 6 }}
+              style={{ background: theme.inputBackground, cornerRadius: 12 }}
+            >
+              <TextInput
+                defaultValue={props.prefix ?? ""}
+                placeholder={props.prefix === null ? m(msg("Mixed")) : m(msg("No prefix"))}
+                onTextChanged={(change) => edit("branchNamePrefix", change.text)}
+                onBeforeTextChange={(e) => (props.disabled.prefix ? e.text : e.proposedText)}
+                layout={{ minHeight: 36 }}
+              />
+            </View>
+            {prefixDirty ? (
+              <View layout={{ alignItems: "flex-end" }}>
+                <Button
+                  label={m(msg("Save prefix"))}
+                  tone="secondary"
+                  disabled={props.disabled.prefix}
+                  onPress={() => send(take("branchNamePrefix"))}
+                />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+        {props.mode === "custom" ? (
+          <View
+            key={`instructions:${props.instructions ?? "mixed"}`}
+            layout={{
+              gap: 8,
+              paddingLeft: 18,
+              paddingRight: 18,
+              paddingTop: 12,
+              paddingBottom: 14,
+            }}
+          >
+            <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
+              {m(msg("Append instructions to the naming prompt."))}
+            </Text>
+            <View
+              layout={{ paddingLeft: 12, paddingRight: 12, paddingTop: 8, paddingBottom: 8 }}
+              style={{ background: theme.inputBackground, cornerRadius: 12 }}
+            >
+              <TextInput
+                defaultValue={props.instructions ?? ""}
+                placeholder={
+                  props.instructions === null
+                    ? m(msg("Mixed. Enter instructions for all selected targets."))
+                    : m(
+                        msg`Use ${{ prefix: "julius/" }} followed by the issue ID and a short description.`,
+                      )
+                }
+                multiline
+                onTextChanged={(change) => edit("branchNameInstructions", change.text)}
+                onBeforeTextChange={(e) => (props.disabled.instructions ? e.text : e.proposedText)}
+                layout={{ minHeight: 92 }}
+              />
+            </View>
+            {instructionsDirty ? (
+              <View layout={{ alignItems: "flex-end" }}>
+                <Button
+                  label={m(msg("Save instructions"))}
+                  tone="secondary"
+                  disabled={props.disabled.instructions}
+                  onPress={() => send(take("branchNameInstructions"))}
+                />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </GroupedSection>
+      <GroupedSection title={m(msg("Work on issue prompt"))}>
+        <View key={props.prompt ?? "mixed"} layout={{ gap: 8, padding: 16 }}>
           <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
             {m(
-              msg`Use ${{ short: "t3" }} or ${{ slash: "t3/" }} for ${{ example: "t3/add-search" }}. Leave empty for no prefix.`,
+              msg(
+                "Use {issue} for the linked issue ID, {title}, {url} or {description}. Leave blank for the default prompt.",
+              ),
             )}
           </Text>
-          <View
-            layout={{ paddingLeft: 12, paddingRight: 12, paddingTop: 6, paddingBottom: 6 }}
-            style={{ background: theme.inputBackground, cornerRadius: 12 }}
-          >
-            <TextInput
-              defaultValue={props.prefix ?? ""}
-              placeholder={props.prefix === null ? m(msg("Mixed")) : m(msg("No prefix"))}
-              onTextChanged={(change) => edit("branchNamePrefix", change.text)}
-              onBeforeTextChange={(e) => (props.disabled.prefix ? e.text : e.proposedText)}
-              layout={{ minHeight: 36 }}
+          <TextInput
+            multiline
+            defaultValue={props.prompt ?? ""}
+            placeholder={props.prompt === null ? m(msg("Mixed")) : DEFAULT_ISSUE_WORK_PROMPT}
+            onTextChanged={(change) => edit("issueWorkPrompt", change.text)}
+            onBeforeTextChange={(e) => (props.promptDisabled ? e.text : e.proposedText)}
+            layout={{ minHeight: 92 }}
+          />
+          {promptDirty ? (
+            <Button
+              label={m(msg("Save instructions"))}
+              tone="secondary"
+              disabled={props.promptDisabled}
+              onPress={() => send(take("issueWorkPrompt"))}
             />
-          </View>
-          {prefixDirty ? (
-            <View layout={{ alignItems: "flex-end" }}>
-              <Button
-                label={m(msg("Save prefix"))}
-                tone="secondary"
-                disabled={props.disabled.prefix}
-                onPress={() => send(take("branchNamePrefix"))}
-              />
-            </View>
           ) : null}
         </View>
-      ) : null}
-      {props.mode === "custom" ? (
-        <View
-          key={`instructions:${props.instructions ?? "mixed"}`}
-          layout={{ gap: 8, paddingLeft: 18, paddingRight: 18, paddingTop: 12, paddingBottom: 14 }}
-        >
-          <Text fontSize={14} color={theme.secondary} numberOfLines={0}>
-            {m(msg("Append instructions to the naming prompt."))}
-          </Text>
-          <View
-            layout={{ paddingLeft: 12, paddingRight: 12, paddingTop: 8, paddingBottom: 8 }}
-            style={{ background: theme.inputBackground, cornerRadius: 12 }}
-          >
-            <TextInput
-              defaultValue={props.instructions ?? ""}
-              placeholder={
-                props.instructions === null
-                  ? m(msg("Mixed. Enter instructions for all selected targets."))
-                  : m(
-                      msg`Use ${{ prefix: "julius/" }} followed by the issue ID and a short description.`,
-                    )
-              }
-              multiline
-              onTextChanged={(change) => edit("branchNameInstructions", change.text)}
-              onBeforeTextChange={(e) => (props.disabled.instructions ? e.text : e.proposedText)}
-              layout={{ minHeight: 92 }}
-            />
-          </View>
-          {instructionsDirty ? (
-            <View layout={{ alignItems: "flex-end" }}>
-              <Button
-                label={m(msg("Save instructions"))}
-                tone="secondary"
-                disabled={props.disabled.instructions}
-                onPress={() => send(take("branchNameInstructions"))}
-              />
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-    </GroupedSection>
+      </GroupedSection>
+    </>
   );
 }
 
@@ -940,6 +1013,8 @@ export function ServerSettingsScreen() {
               mode={uniform("branchNamingMode")}
               prefix={uniform("branchNamePrefix")}
               instructions={uniform("branchNameInstructions")}
+              prompt={uniform("issueWorkPrompt")}
+              promptDisabled={disabledFor("issueWorkPrompt")}
               disabled={{
                 mode: disabledFor("branchNamingMode"),
                 prefix: disabledFor("branchNamePrefix"),

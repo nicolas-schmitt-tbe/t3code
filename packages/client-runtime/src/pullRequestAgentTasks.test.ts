@@ -130,6 +130,15 @@ describe("Issue agent tasks", () => {
     ).toBe(`Already tracking [#420](https://github.com/pingdotgg/t3code/issues/420)\n\n${prompt}`);
   });
 
+  it("expands issue templates once and avoids duplicating a draft without a URL", () => {
+    const detail = { ...issue, title: "Test $&", body: "Verify {title}." };
+    expect(issueWorkPrompt(detail, "{issue} {title} {url} {description}")).toBe(
+      `${issueReferenceMarkdown(issue)} Test $& ${issue.url} Verify {title}.`,
+    );
+    expect(appendIssueWorkPrompt("Test $&", detail, "{title}")).toBe("Test $&");
+    expect(issueWorkPrompt(detail, " ")).toBe(issueWorkPrompt(issue));
+  });
+
   it("appends inline issue references without duplicating the same URL", () => {
     expect(appendIssueReferenceToComposer("", issue)).toBe(
       "[#42](https://github.com/pingdotgg/t3code/issues/42) ",

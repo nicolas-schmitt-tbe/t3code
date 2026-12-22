@@ -1,4 +1,6 @@
 {
+  "1f0f61f4e8ef1289": "Använd {issue} för länkat ärende-ID, {title}, {url} eller {description}. Lämna tomt för standardinstruktionen.",
+  "ea4e502f67e823d6": "Instruktion för arbete med ärenden",
   "50b334d6f70f8d11": "Originalljud",
   "e5b62c3f63ffccc9": "Bifoga inspelningen utan att transkribera den när modellen stöder ljud.",
   "a412efdadf33bfca": "Den här modellen stöder ljud. Du kan aktivera originalljud i röstinställningarna.",

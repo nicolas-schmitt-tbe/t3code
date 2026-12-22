@@ -1,4 +1,6 @@
 {
+  "1f0f61f4e8ef1289": "Use {issue} for the linked issue ID, {title}, {url} or {description}. Leave blank for the default prompt.",
+  "ea4e502f67e823d6": "Work on issue prompt",
   "50b334d6f70f8d11": "Raw audio",
   "e5b62c3f63ffccc9": "Attach a recording instead of transcribing it when the model supports audio.",
   "a412efdadf33bfca": "This model accepts audio. You can turn on raw audio in Voice settings.",

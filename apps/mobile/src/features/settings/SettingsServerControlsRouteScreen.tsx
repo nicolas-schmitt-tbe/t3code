@@ -83,6 +83,7 @@ const PAGE_PROJECT_KEYS: Record<SettingsPage, readonly ProjectScopedServerSettin
     "branchNamingMode",
     "branchNamePrefix",
     "branchNameInstructions",
+    "issueWorkPrompt",
   ],
   maintenance: ["continueThreadsAfterServerUpdate"],
 };
@@ -630,6 +631,8 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   mode={uniform("branchNamingMode")}
                   prefix={uniform("branchNamePrefix")}
                   instructions={uniform("branchNameInstructions")}
+                  prompt={uniform("issueWorkPrompt")}
+                  promptDisabled={disabledFor("issueWorkPrompt")}
                   disabled={{
                     mode: disabledFor("branchNamingMode"),
                     prefix: disabledFor("branchNamePrefix"),

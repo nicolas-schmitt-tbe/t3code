@@ -6,6 +6,7 @@ import {
   issueThreadKey,
   issueThreadListAtom,
   issueWorkPrompt,
+  issuePromptTemplate,
 } from "@t3tools/client-runtime/issue-agent-tasks";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { issueEventSentence, issueWriteAccess } from "@t3tools/client-runtime/issue-presentation";
@@ -525,8 +526,8 @@ export function IssueDetailPanel({
     environmentSummaries.connectedEnvironmentIdsAtom,
     (ids) => ids.includes(environmentId),
   );
-  const listsThreads =
-    useServerConfigs().get(environmentId)?.environment.capabilities.issueLinkedThreads === true;
+  const serverConfig = useServerConfigs().get(environmentId);
+  const listsThreads = serverConfig?.environment.capabilities.issueLinkedThreads === true;
   const relations = useAtomValue(
     issueThreadListAtom(
       composerDraftTarget === undefined && listsThreads && detail !== null
@@ -773,8 +774,9 @@ export function IssueDetailPanel({
     startingThreadRef.current = true;
     setStartingThread(true);
     const projectRef = scopeProjectRef(environmentId, reference.projectId);
+    const template = issuePromptTemplate(serverConfig?.settings, reference.projectId);
     const opened = await newThread(projectRef, {
-      prompt: issueWorkPrompt(detail),
+      prompt: issueWorkPrompt(detail, template),
     }).then(
       (session) => session,
       () => null,
@@ -798,7 +800,7 @@ export function IssueDetailPanel({
       ),
     });
     const currentPrompt = store.getComposerDraft(opened.draftId)?.prompt ?? "";
-    const nextPrompt = appendIssueWorkPrompt(currentPrompt, detail);
+    const nextPrompt = appendIssueWorkPrompt(currentPrompt, detail, template);
     if (nextPrompt !== currentPrompt) store.setPrompt(opened.draftId, nextPrompt);
   };
 

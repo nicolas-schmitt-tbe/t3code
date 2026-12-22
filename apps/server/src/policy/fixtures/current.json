@@ -134,6 +134,7 @@
     },
     "textGenerators": { "value": {}, "locked": true },
     "threadGroupsEnabled": { "value": false, "locked": true },
+    "issueWorkPrompt": { "value": "", "locked": true },
     "threadTitleInstructions": { "value": "", "locked": true },
     "usageHistoryRetentionDays": { "value": 92, "locked": true },
     "usageLimitSources": { "value": {}, "locked": true },
@@ -146,6 +147,7 @@
     "workflowSkippedRunsKept": { "value": 500, "locked": true },
     "workflowsEnabled": { "value": false, "locked": true },
     "worktreeCleanup": { "value": { "mode": "off" }, "locked": true },
+    "worktreePlacement": { "value": "shared", "locked": true },
     "worktreeSubmodules": { "value": "recursive", "locked": true },
     "worktreesDirectory": { "value": "", "locked": true }
   },

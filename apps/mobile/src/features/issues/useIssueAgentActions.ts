@@ -9,6 +9,7 @@ import type { MenuAction } from "@react-native-menu/menu";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import {
   issueWorkPrompt,
+  issuePromptTemplate,
   draftLinkedIssueFromDetail,
   issueAgentThread,
   issueThreadKey,
@@ -44,9 +45,8 @@ type LinkedThread = IssueLinkedThreadsResult["threads"][number];
 
 export function useIssueAgentActions(params: IssueParams, detail: IssueDetail | null) {
   const target = issueTarget(params);
-  const listsThreads =
-    useEnvironmentServerConfig(target.environmentId)?.environment.capabilities
-      .issueLinkedThreads === true;
+  const serverConfig = useEnvironmentServerConfig(target.environmentId);
+  const listsThreads = serverConfig?.environment.capabilities.issueLinkedThreads === true;
   const route = useRoute();
   // The iOS synthetic workspace parent's focus differs from the visible detail's focus.
   const focused = useNavigationState((state) => state.routes[state.index]?.key === route.key);
@@ -90,6 +90,7 @@ export function useIssueAgentActions(params: IssueParams, detail: IssueDetail | 
 
   const startNewThread = async () => {
     if (!detail || !canAsk || pending.current) return;
+    const template = issuePromptTemplate(serverConfig?.settings, target.input.projectId);
     pending.current = true;
     setBusy(true);
     const result = await settlePromise(async () => {
@@ -101,7 +102,7 @@ export function useIssueAgentActions(params: IssueParams, detail: IssueDetail | 
       updateComposerDraftSettings(draftKey, {
         linkedIssue: draftLinkedIssueFromDetail(target.input, detail),
       });
-      setComposerDraftText(draftKey, issueWorkPrompt(detail));
+      setComposerDraftText(draftKey, issueWorkPrompt(detail, template));
       navigation.dispatch(
         StackActions.push("Thread", {
           draft: {

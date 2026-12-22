@@ -1507,6 +1507,14 @@ const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
   },
   {
+    id: "issue-work-prompt",
+    title: msg("Work on issue prompt"),
+    to: "/settings/worktrees",
+    searchTerms: ["Linear", "Jira", "GitHub"],
+    environmentOnly: true,
+    scope: "project-defaults",
+  },
+  {
     id: "worktree-branch-naming",
     title: msg("Worktree branch naming"),
     to: "/settings/worktrees",
