@@ -1,6 +1,6 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { DraftLinkedIssue } from "@t3tools/client-runtime/issue-agent-tasks";
+import { DraftLinkedIssue, issueWorktreeBranch } from "@t3tools/client-runtime/issue-agent-tasks";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { provideAtomRuntime, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
@@ -462,6 +462,7 @@ async function deliver(chat: QueuedNewChat) {
             ...(isWorktree
               ? {
                   prepareWorktree: {
+                    ...issueWorktreeBranch(chat.linkedIssue),
                     projectCwd: chat.projectCwd,
                     baseBranch: chat.branch ?? "HEAD",
                     ...(chat.startFromOrigin ? { startFromOrigin: true } : {}),

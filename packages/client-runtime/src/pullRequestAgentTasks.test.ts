@@ -1,4 +1,4 @@
-import { IsoDateTime, ProjectId, ThreadId } from "@t3tools/contracts";
+import { IssueTrackerKind, IsoDateTime, ProjectId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -12,6 +12,7 @@ import {
   issueAgentThread,
   issueReferenceMarkdown,
   issueWorkPrompt,
+  issueWorktreeBranch,
 } from "./issueAgentTasks.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
 
@@ -128,6 +129,27 @@ describe("Issue agent tasks", () => {
         issue,
       ),
     ).toBe(`Already tracking [#420](https://github.com/pingdotgg/t3code/issues/420)\n\n${prompt}`);
+  });
+
+  it("names only Linear work drafts with up to five slug words", () => {
+    const linear = {
+      ...issue,
+      tracker: IssueTrackerKind.make("linear"),
+      displayKey: "ENG-42",
+      key: "ENG-42",
+      projectId: ProjectId.make("p"),
+      scope: "ENG",
+      host: "linear.app",
+      title: "ENG-42: Fix sign-in / retry loops on mobile",
+    };
+    expect(issueWorktreeBranch(linear)).toEqual({
+      linearIssueBranch: "ENG-42/fix-sign-in-retry-loops",
+    });
+    expect(issueWorktreeBranch(linear, 1)).toEqual({
+      linearIssueBranch: "ENG-42/fix-sign-in-retry-2",
+    });
+    expect(issueWorktreeBranch({ ...linear, referenceOnly: true })).toEqual({});
+    expect(issueWorktreeBranch({ ...linear, tracker: IssueTrackerKind.make("jira") })).toEqual({});
   });
 
   it("expands issue templates once and avoids duplicating a draft without a URL", () => {

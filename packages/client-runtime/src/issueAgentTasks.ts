@@ -7,13 +7,17 @@ import {
   type IssueRef,
   type ThreadId,
 } from "@t3tools/contracts";
+import { sanitizeBranchFragment } from "@t3tools/shared/git";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import * as Struct from "effect/Struct";
 
-export const DraftLinkedIssue = ThreadIssueLink.mapFields(Struct.omit(["source", "linkedAt"]));
+export const DraftLinkedIssue = ThreadIssueLink.mapFields((fields) => ({
+  ...Struct.omit(fields, ["source", "linkedAt"]),
+  referenceOnly: Schema.optionalKey(Schema.Boolean),
+}));
 export type DraftLinkedIssue = typeof DraftLinkedIssue.Type;
 
 export interface IssueAgentContext {
@@ -82,8 +86,9 @@ export function draftLinkedIssueFromDetail(
 
 /** Builds the `thread.issue.link` payload once a draft's first turn creates its thread. */
 export function draftLinkedIssueLinkInput(issue: DraftLinkedIssue, threadId: ThreadId) {
+  const { referenceOnly: _referenceOnly, ...link } = issue;
   return {
-    ...issue,
+    ...link,
     threadId,
     source: "manual" as const,
   };
@@ -95,6 +100,24 @@ export function issueAgentThread(threads: IssueLinkedThreadsResult["threads"], t
   return threads.length === 1 && !threads[0]?.settled && !threads[0]?.archivedAt
     ? threads[0]
     : undefined;
+}
+
+export function issueWorktreeBranch(issue: DraftLinkedIssue | null | undefined, index = 0) {
+  if (
+    !issue ||
+    issue.referenceOnly ||
+    issue.tracker !== "linear" ||
+    !/^[a-z0-9]+-\d+$/i.test(issue.displayKey)
+  )
+    return {};
+  const id = issue.displayKey;
+  const title = issue.title.toLowerCase().startsWith(id.toLowerCase())
+    ? issue.title.slice(id.length)
+    : issue.title;
+  const words = sanitizeBranchFragment(title).split(/[-_/]+/);
+  // A multi-model send creates one branch per worktree.
+  if (index > 0) words.splice(4, words.length, String(index + 1));
+  return { linearIssueBranch: `${id}/${words.slice(0, 5).join("-")}` };
 }
 
 /** Markdown reference for an issue, safe to insert inline into a composer draft. */

@@ -211,6 +211,7 @@ interface StartThreadBootstrap {
     readonly projectCwd: string;
     readonly baseBranch?: string;
     readonly plainProjectBaseBranch?: string;
+    readonly linearIssueBranch?: string;
     readonly branch?: string;
     readonly startFromOrigin?: boolean;
     /** Tracked repositories to give a worktree; absent leaves the choice to the server. */
@@ -948,6 +949,9 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
             ...(prepareWorktree.plainProjectBaseBranch === undefined
               ? {}
               : { plainProjectBaseRef: prepareWorktree.plainProjectBaseBranch }),
+            ...(prepareWorktree.linearIssueBranch
+              ? { linearIssueBranch: prepareWorktree.linearIssueBranch }
+              : {}),
             ...(prepareWorktree.branch === undefined ? {} : { branch: prepareWorktree.branch }),
             ...(prepareWorktree.startFromOrigin === undefined
               ? {}

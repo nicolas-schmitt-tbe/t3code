@@ -751,7 +751,7 @@ export function IssueDetailPanel({
       (nextPrompt !== currentPrompt || draftSession.linkedIssue === undefined)
     ) {
       store.setDraftThreadContext(draftId, {
-        linkedIssue: draftLinkedIssueFromDetail(reference, detail),
+        linkedIssue: { ...draftLinkedIssueFromDetail(reference, detail), referenceOnly: true },
       });
     }
     if (nextPrompt === currentPrompt) {

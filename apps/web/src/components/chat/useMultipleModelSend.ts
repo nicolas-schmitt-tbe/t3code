@@ -1,5 +1,8 @@
 import { useMessages, msg, plural, part } from "gt-react";
-import type { DraftLinkedIssue } from "@t3tools/client-runtime/issue-agent-tasks";
+import {
+  type DraftLinkedIssue,
+  issueWorktreeBranch,
+} from "@t3tools/client-runtime/issue-agent-tasks";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import {
@@ -182,7 +185,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
         appAtomRegistry.get(fanoutSelectionsAtom) === submittedSelections;
       setThreadError(threadId, null);
       const starts = Promise.all(
-        targets.map(async (target) => {
+        targets.map(async (target, index) => {
           const started = await startFanoutThread({
             retryKey: JSON.stringify([
               routeThreadKey,
@@ -225,6 +228,7 @@ export function useMultipleModelSend(input: MultipleModelSendInput) {
                       ...(group ? { group } : {}),
                     },
                     prepareWorktree: {
+                      ...issueWorktreeBranch(draftLinkedIssue, index),
                       projectCwd: project.workspaceRoot,
                       baseBranch: branch,
                       requireWorktree: true,
