@@ -2007,7 +2007,6 @@ export function deriveMessagesTimelineRows(
         checkpoints: input.turnDiffSummaries,
         historyGaps: input.historyGaps,
         threadStartCheckpointAvailable: input.threadStartCheckpointAvailable === true,
-        unsettledRunId,
         availableRevertTurnCounts: input.availableRevertTurnCounts,
       })
     : new Map<MessageId, number>();

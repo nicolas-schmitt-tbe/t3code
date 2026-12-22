@@ -1170,7 +1170,6 @@ export function deriveRevertTurnCountByUserMessageId(input: {
   readonly historyGaps?: ReadonlyArray<ThreadHistoryGapSeam> | undefined;
   readonly threadStartCheckpointAvailable: boolean;
   readonly availableRevertTurnCounts?: ReadonlyMap<RunId | null, number> | undefined;
-  readonly unsettledRunId?: RunId | null;
 }): Map<ChatMessage["id"], number> {
   const turnCountByRunId =
     input.availableRevertTurnCounts ??
@@ -1222,7 +1221,7 @@ export function deriveRevertTurnCountByUserMessageId(input: {
     }
     if (entry.kind !== "message") continue;
     const { message } = entry;
-    if (message.role !== "user" || message.runId === input.unsettledRunId) continue;
+    if (message.role !== "user") continue;
     if (message.inputIntent !== "turn_start" && message.inputIntent !== "queued_turn") continue;
     const target = targetByRunId.get(runId);
     if (target !== undefined) byUserMessageId.set(message.id, target);

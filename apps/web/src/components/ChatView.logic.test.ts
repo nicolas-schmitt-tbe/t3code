@@ -64,6 +64,7 @@ import {
   createLocalDispatchSnapshot,
   deriveLockedProvider,
   hasServerAcknowledgedLocalDispatch,
+  stopRunForRewind,
   waitForRevertedMessage,
 } from "./ChatView.logic";
 
@@ -453,6 +454,30 @@ describe("waitForRevertedMessage", () => {
   }
 
   afterEach(() => vi.restoreAllMocks());
+
+  it("waits for the edited run to settle and refuses to stop a replacement run", async () => {
+    const { state, projection } = projectionAtom();
+    const runId = RunId.make("run-4");
+    const publish = (status: "running" | "interrupted") =>
+      appAtomRegistry.set(state, {
+        data: Option.some({
+          ...projection,
+          runs: projection.runs.map((run) => (run.id === runId ? { ...run, status } : run)),
+        }),
+      });
+    publish("running");
+    const accepted = Promise.withResolvers<void>();
+    const interrupt = vi.fn(async () => accepted.resolve());
+    const waiting = stopRunForRewind(threadRef, runId, interrupt);
+    await accepted.promise;
+    publish("interrupted");
+    await waiting;
+    await stopRunForRewind(threadRef, runId, interrupt);
+    await expect(stopRunForRewind(threadRef, RunId.make("run-3"), interrupt)).rejects.toThrow(
+      "thread has changed",
+    );
+    expect(interrupt).toHaveBeenCalledOnce();
+  });
 
   it("restores the rewound message's mentions, terminal excerpts and review comments beside the existing draft", async () => {
     const { state, projection } = projectionAtom();
