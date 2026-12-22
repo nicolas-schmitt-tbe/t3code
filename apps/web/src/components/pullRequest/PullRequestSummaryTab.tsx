@@ -83,6 +83,8 @@ import {
   latestPullRequestReviewOutcomes,
   orderPullRequestComments,
   pagePullRequestConversationItems,
+  PULL_REQUEST_COMMENT_ORDER_STORAGE_KEY,
+  PullRequestCommentOrderSchema,
   pullRequestConversationItemComments,
   pullRequestConversationItems,
   pullRequestFindingKey,
@@ -524,7 +526,6 @@ export function PullRequestSection({
 const COMMENT_PAGE = 10;
 
 interface SummaryView {
-  readonly order: "newest" | "oldest";
   readonly shown: number;
   readonly scrollTop: number;
 }
@@ -590,7 +591,6 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   const viewKey = `${environmentId}:${detail.url}`;
   const rememberView = (patch: Partial<SummaryView>) => {
     const view = summaryViewByScopeKey.get(viewKey) ?? {
-      order: "newest",
       shown: COMMENT_PAGE,
       scrollTop: 0,
     };
@@ -629,8 +629,10 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
     filteredItems,
     shownConversations,
   );
-  const [commentOrder, setCommentOrder] = useState(
-    () => summaryViewByScopeKey.get(viewKey)?.order ?? "newest",
+  const [commentOrder, setCommentOrder] = useLocalStorage(
+    PULL_REQUEST_COMMENT_ORDER_STORAGE_KEY,
+    "newest",
+    PullRequestCommentOrderSchema,
   );
   const visibleItems = orderPullRequestComments(recentItems, commentOrder);
   const showOldestCommentsButton =
@@ -1359,11 +1361,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
                   ? gt`Show oldest comments first`
                   : gt`Show newest comments first`
               }
-              onClick={() => {
-                const order = commentOrder === "newest" ? "oldest" : "newest";
-                setCommentOrder(order);
-                rememberView({ order });
-              }}
+              onClick={() => setCommentOrder(commentOrder === "newest" ? "oldest" : "newest")}
             >
               <ArrowDownUpIcon aria-hidden className="size-3" />
               {commentOrder === "newest" ? gt`Newest first` : gt`Oldest first`}
