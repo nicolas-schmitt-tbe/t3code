@@ -1,4 +1,8 @@
 import {
+  type DraftLinkedIssue,
+  issueWorktreeBranch,
+} from "@t3tools/client-runtime/issue-agent-tasks";
+import {
   CommandId,
   MessageId,
   ThreadId,
@@ -23,6 +27,7 @@ import type { UploadedMobileAttachment } from "./attachmentUpload";
 export interface ProjectThreadStartTurnSpec {
   readonly projectId: ProjectId;
   readonly projectCwd: string;
+  readonly linkedIssue?: DraftLinkedIssue;
   readonly threadId: string;
   readonly commandId: string;
   readonly messageId: string;
@@ -80,6 +85,7 @@ export function buildProjectThreadStartTurnInput(
       ...(isWorktree
         ? {
             prepareWorktree: {
+              ...issueWorktreeBranch(spec.linkedIssue),
               projectCwd: spec.projectCwd,
               // The launch needs a base ref; the server ignores it for a plain project folder.
               baseBranch: spec.branch ?? "HEAD",

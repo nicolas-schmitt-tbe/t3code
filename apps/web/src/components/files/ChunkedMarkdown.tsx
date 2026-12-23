@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { MarkdownReviewRow } from "./MarkdownReviewRow";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
 import { LegendList, type LegendListRef } from "@legendapp/list/react";
@@ -241,6 +242,7 @@ type ChunkItem =
       readonly kind: "chunk";
       readonly index: number;
       readonly start: number;
+      readonly offset: number;
       readonly chunk: MarkdownChunk;
     }
   | {
@@ -460,7 +462,7 @@ export function ChunkedMarkdown(props: {
   let start = 0;
   let lines = 0;
   for (const [index, chunk] of chunks.entries()) {
-    items.push({ kind: "chunk", index, start, chunk });
+    items.push({ kind: "chunk", index, start, offset: lines, chunk });
     lines += chunk.lines;
     start += chunk.text.length + 1;
   }
@@ -724,7 +726,7 @@ export function ChunkedMarkdown(props: {
             props.footnotes,
           );
           return (
-            <div className="pb-5" data-markdown-find-row={item.index}>
+            <MarkdownReviewRow chunk={item.chunk} offset={item.offset} index={item.index}>
               <FileMarkdownPreview
                 text={prepared.text}
                 cwd={props.cwd}
@@ -742,7 +744,7 @@ export function ChunkedMarkdown(props: {
                     }))
                 }
               />
-            </div>
+            </MarkdownReviewRow>
           );
         }}
       />

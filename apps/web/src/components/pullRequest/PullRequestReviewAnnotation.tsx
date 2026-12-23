@@ -10,6 +10,7 @@ import type {
 } from "@t3tools/contracts";
 import {
   HammerIcon,
+  LinkIcon,
   MessageSquareIcon,
   MessageSquarePlusIcon,
   Trash2Icon,
@@ -257,6 +258,7 @@ export function ReviewThreadCard({
   fixPending,
   fixLabel,
   onFix,
+  onAddCommentLink,
   onAddToChat,
   onReply,
   onLoadMore,
@@ -283,6 +285,7 @@ export function ReviewThreadCard({
    * thread with every comment the reader has loaded, not only the first page.
    */
   onAddToChat?: (thread: PullRequestReviewThread) => void;
+  onAddCommentLink?: (url: string) => void;
   onReply: (body: string) => Promise<boolean>;
   onLoadMore: (cursor: string) => Promise<PullRequestThreadCommentsResult | null>;
   canEditComment: (comment: PullRequestThreadComment) => boolean;
@@ -305,6 +308,7 @@ export function ReviewThreadCard({
   const [loadingMore, setLoadingMore] = useState(false);
   const currentPage = loadedPage?.threadId === thread.id ? loadedPage : null;
   const comments = mergePullRequestThreadComments(thread.comments, currentPage?.comments ?? []);
+  const commentUrl = comments[0]?.url;
   const nextCommentsCursor =
     currentPage === null ? (thread.nextCommentsCursor ?? null) : currentPage.nextCursor;
   const commentCount = thread.commentCount ?? comments.length;
@@ -404,6 +408,12 @@ export function ReviewThreadCard({
           >
             <HammerIcon className="size-3" />
             {fixPending ? gt`Preparing...` : (fixLabel ?? gt`Fix in a thread`)}
+          </Button>
+        ) : null}
+        {onFix && onAddCommentLink && commentUrl ? (
+          <Button size="compact" variant="ghost" onClick={() => onAddCommentLink(commentUrl)}>
+            <LinkIcon className="size-3" />
+            <T>Add link</T>
           </Button>
         ) : null}
         {onAddToChat && comments.some((comment) => visibleBody(comment.body) !== null) ? (

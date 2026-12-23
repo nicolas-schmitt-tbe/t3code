@@ -1,4 +1,7 @@
+import { useRef } from "react";
+import { Textarea } from "../ui/textarea";
 import type {
+  RunId,
   EnvironmentId,
   MessageId,
   OrchestrationV2ThreadProjection,
@@ -202,7 +205,14 @@ export function BranchRestoreConfirmHost(props: {
   );
 }
 
+export interface RunningEdit {
+  readonly runId: RunId;
+  readonly text: string;
+}
+
 interface PendingRevert {
+  readonly edit?: RunningEdit;
+  readonly error?: string;
   readonly turnCount: number;
   readonly messageId: MessageId;
 }
@@ -223,8 +233,14 @@ export function RevertConfirmHost(props: {
     "checkpoints" | "checkpointScopes"
   > | null;
   readonly worktreePath: string | null;
-  readonly onConfirm: (turnCount: number, messageId: MessageId, restoreFiles: boolean) => void;
+  readonly onConfirm: (
+    turnCount: number,
+    messageId: MessageId,
+    restoreFiles: boolean,
+    edit?: RunningEdit,
+  ) => void;
 }) {
+  const editor = useRef<HTMLTextAreaElement>(null);
   const pending = useThreadOverlay(revertConfirmAtom, props.threadKey);
   const checkpoint =
     pending === null ? undefined : findRevertCheckpoint(props.projection, pending.turnCount);
@@ -253,7 +269,15 @@ export function RevertConfirmHost(props: {
         });
   const confirm = (restoreFiles: boolean) => {
     if (pending === null || (restoreFiles && fileRestore === null)) return;
+    const text = editor.current?.value;
     closeThreadOverlay(revertConfirmAtom);
+    if (pending.edit && text !== undefined) {
+      props.onConfirm(pending.turnCount, pending.messageId, restoreFiles, {
+        ...pending.edit,
+        text,
+      });
+      return;
+    }
     props.onConfirm(pending.turnCount, pending.messageId, restoreFiles);
   };
   return (
@@ -266,7 +290,11 @@ export function RevertConfirmHost(props: {
       <AlertDialogPopup>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            <T>Edit from here?</T>
+            {pending?.edit ? (
+              <T>Stop the current turn and edit from here?</T>
+            ) : (
+              <T>Edit from here?</T>
+            )}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {fileRestore === "repositories" ? (
@@ -283,6 +311,13 @@ export function RevertConfirmHost(props: {
             )}
           </AlertDialogDescription>
         </AlertDialogHeader>
+        {pending?.error && <p role="alert">{pending.error}</p>}
+        {pending?.edit && (
+          <label>
+            <T>Edit from here</T>
+            <Textarea ref={editor} defaultValue={pending.edit.text} rows={4} />
+          </label>
+        )}
         <AlertDialogFooter>
           <AlertDialogClose render={<Button variant="outline" />}>
             <T>Cancel</T>

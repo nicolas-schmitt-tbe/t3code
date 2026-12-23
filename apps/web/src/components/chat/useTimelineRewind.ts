@@ -28,14 +28,14 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { threadEnvironment } from "../../state/threads";
 import { waitForThreadShell } from "../../state/entities";
-import { openRevertConfirm } from "./ChatOverlayHosts";
+import { openRevertConfirm, type RunningEdit } from "./ChatOverlayHosts";
 import { assetEnvironment } from "../../state/assets";
 import { readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { rewindToMessage } from "./chatViewSend";
-import { makeThreadErrorSetter } from "../ChatView.logic";
+import { makeThreadErrorSetter, stopRunForRewind } from "../ChatView.logic";
 interface TimelineRewindInput {
   readonly environmentId: EnvironmentId;
   readonly routeThreadRef: ScopedThreadRef;
@@ -44,6 +44,7 @@ interface TimelineRewindInput {
   readonly serverProjection: ThreadStructure | null;
   readonly activeThread: EnvironmentThreadShell | undefined;
   readonly timelineMessages: ReadonlyArray<ChatMessage>;
+  readonly activeRunId?: RunId | null;
   readonly phase: SessionPhase;
   readonly isSendBusy: boolean;
   readonly isRevertingCheckpoint: boolean;
@@ -70,6 +71,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     serverProjection,
     activeThread,
     timelineMessages,
+    activeRunId,
     phase,
     isSendBusy,
     isRevertingCheckpoint,
@@ -88,6 +90,9 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     refresh: true,
   });
 
+  const interrupt = useOrchestrationCommand(threadEnvironment.interruptTurn, {
+    reportFailure: false,
+  });
   const revertThreadCheckpoint = useOrchestrationCommand(threadEnvironment.revertCheckpoint, {
     reportFailure: false,
   });
@@ -99,21 +104,34 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     turnCount: number,
     messageId: MessageId,
     restoreFiles?: boolean,
+    edit?: RunningEdit,
   ) => {
-    const localApi = readLocalApi();
-    if (
-      !localApi ||
-      !activeThread ||
-      isRevertingCheckpoint ||
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
-    )
-      return;
+    if (!readLocalApi() || !activeThread) return;
+    const changed = m(msg("The thread has changed. Select a message to rewind again."));
+    // The dialog closed on confirm, so a refusal reopens it with the rewritten message.
+    const refuse = (error: string, activeRun?: RunId) => {
+      setThreadError(activeThread.id, error);
+      if (edit) {
+        openRevertConfirm(routeThreadKey, {
+          turnCount,
+          messageId,
+          edit: { runId: activeRun ?? edit.runId, text: edit.text },
+          error,
+        });
+      }
+    };
     const message = timelineMessages.find((message) => message.id === messageId);
-    if (!message || message.role !== "user") return;
+    if (
+      isRevertingCheckpoint ||
+      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
+      message?.role !== "user"
+    ) {
+      if (edit) refuse(changed);
+      return;
+    }
 
     if (!supportsConversationRollback) {
-      setThreadError(
-        activeThread.id,
+      refuse(
         m(
           msg(
             "This provider does not support reverting conversation history. Start a new thread instead.",
@@ -123,23 +141,28 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       return;
     }
     if (activeEnvironmentUnavailable && activeEnvironmentUnavailableLabel) {
-      setThreadError(
-        activeThread.id,
+      refuse(
         m(
           msg`Reconnect ${{ environment: activeEnvironmentUnavailableLabel }} before reverting checkpoints.`,
         ),
       );
       return;
     }
-    if (phase === "running" || isSendBusy) {
-      setThreadError(
-        activeThread.id,
-        m(msg("Interrupt the current turn before reverting checkpoints.")),
-      );
+    if (isSendBusy || (phase === "running" && !activeRunId)) {
+      refuse(m(msg("Interrupt the current turn before reverting checkpoints.")));
       return;
     }
     if (restoreFiles === undefined) {
-      openRevertConfirm(routeThreadKey, { turnCount, messageId });
+      openRevertConfirm(routeThreadKey, {
+        turnCount,
+        messageId,
+        ...(activeRunId ? { edit: { runId: activeRunId, text: message.text } } : {}),
+      });
+      return;
+    }
+    if (activeRunId && activeRunId !== edit?.runId) {
+      // Confirming again agrees to stop the run that is active now.
+      refuse(changed, activeRunId);
       return;
     }
 
@@ -148,7 +171,17 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     }));
     setThreadError(activeThread.id, null);
     const rewind = await rewindToMessage({
-      message,
+      message: edit ? { ...message, text: edit.text } : message,
+      beforeRevert: async () => {
+        if (!edit) return;
+        await stopRunForRewind(routeThreadRef, edit.runId, async () => {
+          const result = await interrupt({
+            environmentId,
+            input: { threadId: activeThread.id, runId: edit.runId },
+          });
+          if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+        });
+      },
       environmentId,
       routeThreadRef,
       threadId: activeThread.id,
@@ -168,6 +201,9 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     });
     if (rewind.error !== null) {
       setThreadError(activeThread.id, rewind.error);
+      if (edit && currentRouteThreadKeyRef.current === routeThreadKey) {
+        openRevertConfirm(routeThreadKey, { turnCount, messageId, edit, error: rewind.error });
+      }
       return;
     }
     if (currentRouteThreadKeyRef.current === routeThreadKey) {
@@ -180,8 +216,13 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     }
   };
   const onRevertToTurnCountStable = useStableCallback(onRevertToTurnCount);
-  const onConfirmRevert = (turnCount: number, messageId: MessageId, restoreFiles: boolean) => {
-    void onRevertToTurnCount(turnCount, messageId, restoreFiles);
+  const onConfirmRevert = (
+    turnCount: number,
+    messageId: MessageId,
+    restoreFiles: boolean,
+    edit?: RunningEdit,
+  ) => {
+    void onRevertToTurnCount(turnCount, messageId, restoreFiles, edit);
   };
   const onConfirmRevertStable = useStableCallback(onConfirmRevert);
 

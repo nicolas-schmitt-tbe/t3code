@@ -8290,7 +8290,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -8299,7 +8303,11 @@
           [
             "term",
             "select",
-            { "cr": "change requests", "mr": "merge requests", "other": "pull requests" }
+            {
+              "cr": "change requests",
+              "mr": "merge requests",
+              "other": "pull requests"
+            }
           ]
         ]
       }
@@ -9409,6 +9417,7 @@
   "a3bbbf319e38df99": "Choose an option above",
   "f0974c4ebb196184": "Type your answer",
   "5ab6871c01dee1db": "Type your own answer, or leave this blank to use the selected option",
+  "3130ea0c56b15ad5": "Enter custom answer",
   "dda50387fe076103": "Choose a project above to start a thread",
   "94722bcbd8fb621e": "Enable a provider in Settings to send a message",
   "aa043d5d3cbc027c": "Use suggested prompt",
@@ -9464,6 +9473,7 @@
   ],
   "2ce5b965862599cc": "You have uncommitted changes. They'll carry over to the other branch, or block the switch if they conflict.",
   "c4280e2f9ff0e319": "Switch branch",
+  "58d788186fcaf397": "Stop the current turn and edit from here?",
   "2369e92930d2d529": "Edit from here?",
   "987f9aa263ef7cfd": "Rewind chat to before this message. Your prompt and attachments return to the composer. “Revert repositories too” also undoes your own edits in this thread’s repository worktrees. Files in the project folder itself stay as they are.",
   "2028c02df18f2ccd": "Rewind chat to before this message. Your prompt and attachments return to the composer. “Revert files too” also undoes your own edits.",
@@ -13486,7 +13496,17 @@
   "ec4bf0bce12d6b9c": "Linking...",
   "3e42814d5a07cf27": "Link",
   "2fa87a620c5db1e0": "Link pull request",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " wants to merge into ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " wants to merge into ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Could not save maintainer access",
   "0132728080519974": [
     "Failed to copy ",
@@ -14540,6 +14560,7 @@
   "e5cfa2ed817ba430": "Reply to this conversation",
   "8fa405d27bb3180a": "Pending. Sent when you submit the review",
   "2bc15e77eb0c700f": "Outdated",
+  "888970bd34c8d4af": "Add link",
   "409b0ee20e27c6f1": "Quote reply",
   "9dde74668b73ad29": "Reply",
   "0bfeccb3889fefd7": "Comment",
@@ -15177,7 +15198,14 @@
   "90084d8fffa782d8": "Linked by you",
   "d7ed527e069220cf": "Created from this thread",
   "8f6d43742110dd63": "Linked by the agent",
-  "a3d03da7c8b9912e": ["linked", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "linked",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Found in the stack",
   "edd5611a96a67013": "Dismissed",
   "3d6039f3e56f6448": "Waiting for host state",
@@ -15210,10 +15238,24 @@
   "5f029a6440de2840": "Linked items unavailable",
   "f4c3f09d10b451b3": "The thread's environment is not available.",
   "d2645d42c8609ac7": [
-    ["count", "plural", { "one": [["count"], " linked"], "other": [["count"], " linked"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " linked"],
+        "other": [["count"], " linked"]
+      }
+    ]
   ],
   "5b244ccb8a5d771e": [
-    ["count", "plural", { "one": [["count"], " open"], "other": [["count"], " open"] }]
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " open"],
+        "other": [["count"], " open"]
+      }
+    ]
   ],
   "106c1bf3308a8c33": "Watching: the agent wakes when checks finish, someone comments, or the branch conflicts",
   "15a560968264b0ed": "Open",
@@ -15904,7 +15946,16 @@
   "e05df18a60c4310e": "Shared policy",
   "1a242d5421628927": "Controls whether background work may run after a subscribed interval fires.",
   "77fdf9a4e5c0285d": "Refresh remote branch status in the background.",
-  "f611fca39aa67e8f": [["count", "plural", { "one": "second", "other": "seconds" }]],
+  "f611fca39aa67e8f": [
+    [
+      "count",
+      "plural",
+      {
+        "one": "second",
+        "other": "seconds"
+      }
+    ]
+  ],
   "ec045fc4902f8611": "Provider health interval",
   "bae66b38e31db722": "Refresh provider availability, versions, and auth state. Model catalog updates follow Provider update checks.",
   "4105164e21ea3baf": "Host power monitor",
@@ -23366,6 +23417,9 @@
   "98848c320b48a127": "Already in the composer",
   "fa60e145858c3c42": ["Referenced ", ["issue"], " in the composer."],
   "42b633fa314d2bfd": "Continue thread",
+  "80e2f58c9949e30f": "Reset issue prompt",
+  "1f0f61f4e8ef1289": "Use {issue} for the linked issue ID, {title}, {url} or {description}. Leave blank for the default prompt.",
+  "ea4e502f67e823d6": "Work on issue prompt",
   "ab2a7b7700e6a0ea": "Work on issue",
   "63d910456a3170e5": "Add to composer",
   "346efb3899f32eb4": ["Add ", ["issue"], " to the composer"],
@@ -23608,8 +23662,23 @@
   "a0a40e4f3b7652dd": [["label"], " entries"],
   "6bfbb7478e35f0f6": "dictionary",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" ", "via", " ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " ",
+        "via",
+        " ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Couldn't insert skill instructions. Choose a complete, readable local skill file.",
   "c626556267b04869": "Dictation wasn’t sent. Secure or remove the keys in the original draft, then send again.",
@@ -23633,11 +23702,21 @@
     " owner in Source control settings."
   ],
   "a21254b9f28477f8": [["label"], " account for ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Default (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Default (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Default",
   "9074ac3bf0bf490a": [
     "This login is no longer signed in, so ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " uses the default account."
   ],
   "4e1b110c75783939": "Clear override",
@@ -23784,6 +23863,10 @@
   "af82430ae1f4707a": "Show a notification when a machine asks to join. Dismissing or rejecting a request silences new notifications for 24 hours.",
   "01a419e11bbdf6df": "Add machine",
   "db97f5806fa2df30": "Reported name",
+  "b0da7c2f75aac2d4": "Continue this session in Claude?",
+  "7220d6f5a8f618ce": "T3 Code will stop its local agent and start Claude Remote Control in a terminal. Follow any prompts there, then open the session at claude.ai/code. Close the terminal before continuing in T3 Code again.",
+  "df598a8f198f497d": "Could not start Claude Remote Control",
+  "ca762761f8b39999": "Continue in Claude…",
   "2fb6310fd5b5565b": "New worktrees go in a folder next to each project, such as ~/dev/app.worktrees for ~/dev/app. Existing worktrees stay where they are.",
   "878c42c85069555c": "Worktree placement",
   "4a77f2d52ec96662": "Beside each project",

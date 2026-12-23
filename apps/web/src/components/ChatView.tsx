@@ -1824,7 +1824,7 @@ export default function ChatView(props: ChatViewProps) {
     onSelectActivePendingUserInputOption: onSelectActivePendingUserInputOptionStable,
     onChangeActivePendingUserInputCustomAnswer,
     onAdvanceActivePendingUserInput,
-    onAdvanceActivePendingUserInputStable,
+    onSelectPendingQuestion,
     onPreviousActivePendingUserInputQuestion: onPreviousActivePendingUserInputQuestionStable,
   } = usePendingThreadRequests({
     environmentId,
@@ -3628,6 +3628,7 @@ export default function ChatView(props: ChatViewProps) {
       serverProjection,
       activeThread,
       timelineMessages,
+      activeRunId: activeRunningTurnId,
       phase,
       isSendBusy,
       isRevertingCheckpoint,
@@ -4726,9 +4727,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onSelectActivePendingUserInputOption={
                                   onSelectActivePendingUserInputOptionStable
                                 }
-                                onAdvanceActivePendingUserInput={
-                                  onAdvanceActivePendingUserInputStable
-                                }
+                                onSelectPendingQuestion={onSelectPendingQuestion}
                                 onDismissActivePendingUserInput={onDismissUserInputStable}
                                 onPreviousActivePendingUserInputQuestion={
                                   onPreviousActivePendingUserInputQuestionStable
@@ -4901,8 +4900,10 @@ export default function ChatView(props: ChatViewProps) {
                   openInShortcutEnabled={
                     !(
                       rightPanelOpen &&
-                      renderedRightPanelSurface?.kind === "file" &&
-                      renderedRightPanelSurface.attachment === undefined
+                      ((renderedRightPanelSurface?.kind === "file" &&
+                        renderedRightPanelSurface.attachment === undefined) ||
+                        (renderedRightPanelSurface?.kind === "files" &&
+                          renderedRightPanelSurface.relativePath))
                     )
                   }
                   gitCwd={gitCwd}

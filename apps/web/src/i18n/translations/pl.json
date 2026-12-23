@@ -9327,7 +9327,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesty", "mr": "merge requesty", "other": "pull requesty" }
+            {
+              "cr": "change requesty",
+              "mr": "merge requesty",
+              "other": "pull requesty"
+            }
           ]
         ],
         "many": [
@@ -9336,7 +9340,11 @@
           [
             "term",
             "select",
-            { "cr": "change requestów", "mr": "merge requestów", "other": "pull requestów" }
+            {
+              "cr": "change requestów",
+              "mr": "merge requestów",
+              "other": "pull requestów"
+            }
           ]
         ],
         "one": [
@@ -9345,7 +9353,11 @@
           [
             "term",
             "select",
-            { "cr": "change request", "mr": "merge request", "other": "pull request" }
+            {
+              "cr": "change request",
+              "mr": "merge request",
+              "other": "pull request"
+            }
           ]
         ],
         "other": [
@@ -9354,7 +9366,11 @@
           [
             "term",
             "select",
-            { "cr": "change requesta", "mr": "merge requesta", "other": "pull requesta" }
+            {
+              "cr": "change requesta",
+              "mr": "merge requesta",
+              "other": "pull requesta"
+            }
           ]
         ]
       }
@@ -10536,6 +10552,7 @@
   "a3bbbf319e38df99": "Wybierz opcję powyżej",
   "f0974c4ebb196184": "Wpisz swoją odpowiedź",
   "5ab6871c01dee1db": "Wpisz własną odpowiedź albo zostaw puste, aby użyć wybranej opcji",
+  "3130ea0c56b15ad5": "Wpisz własną odpowiedź",
   "dda50387fe076103": "Wybierz projekt powyżej, aby rozpocząć wątek",
   "94722bcbd8fb621e": "Włącz dostawcę w Ustawieniach, aby wysłać wiadomość",
   "aa043d5d3cbc027c": "Użyj sugerowanego promptu",
@@ -10591,6 +10608,7 @@
   ],
   "2ce5b965862599cc": "Masz niezcommitowane zmiany. Przeniosą się na drugą gałąź albo zablokują przełączenie w razie konfliktu.",
   "c4280e2f9ff0e319": "Przełącz gałąź",
+  "58d788186fcaf397": "Zatrzymać bieżącą turę i edytować od tego miejsca?",
   "2369e92930d2d529": "Edytować od tego miejsca?",
   "987f9aa263ef7cfd": "Przewiń czat do miejsca przed tą wiadomością. Twój prompt i załączniki wracają do kompozytora. Opcja “Przywróć też repozytoria” cofa również Twoje własne edycje w worktree repozytoriów tego wątku. Pliki w samym folderze projektu pozostają bez zmian.",
   "2028c02df18f2ccd": "Przewiń czat do miejsca przed tą wiadomością. Twój prompt i załączniki wracają do kompozytora. Opcja “Przywróć też pliki” cofa również Twoje własne edycje.",
@@ -14848,7 +14866,17 @@
   "ec4bf0bce12d6b9c": "Podlinkowywanie...",
   "3e42814d5a07cf27": "Podlinkuj",
   "2fa87a620c5db1e0": "Podlinkuj pull requesta",
-  "d623762e04508b76": [{ "i": 1, "v": "v" }, " chce scalić do ", { "i": 2, "v": "v" }],
+  "d623762e04508b76": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " chce scalić do ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "0c29d9cc83d6b7a4": "Nie udało się zapisać dostępu opiekuna",
   "0132728080519974": [
     "Nie udało się skopiować linku do ",
@@ -15958,6 +15986,7 @@
   "e5cfa2ed817ba430": "Odpowiedz na tę rozmowę",
   "8fa405d27bb3180a": "Oczekuje. Wysłane po przesłaniu przeglądu",
   "2bc15e77eb0c700f": "Nieaktualne",
+  "888970bd34c8d4af": "Dodaj link",
   "409b0ee20e27c6f1": "Odpowiedz z cytatem",
   "9dde74668b73ad29": "Odpowiedz",
   "0bfeccb3889fefd7": "Skomentuj",
@@ -16714,7 +16743,14 @@
   "90084d8fffa782d8": "Powiązane przez Ciebie",
   "d7ed527e069220cf": "Utworzone z tego wątku",
   "8f6d43742110dd63": "Powiązane przez agenta",
-  "a3d03da7c8b9912e": ["powiązano", " ", { "i": 1, "v": "v" }],
+  "a3d03da7c8b9912e": [
+    "powiązano",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "3b86a20ad2f01d95": "Znalezione w stacku",
   "edd5611a96a67013": "Odrzucone",
   "3d6039f3e56f6448": "Oczekiwanie na stan hosta",
@@ -17494,7 +17530,12 @@
     [
       "count",
       "plural",
-      { "few": "sekundy", "many": "sekund", "one": "sekunda", "other": "sekundy" }
+      {
+        "few": "sekundy",
+        "many": "sekund",
+        "one": "sekunda",
+        "other": "sekundy"
+      }
     ]
   ],
   "ec045fc4902f8611": "Interwał sprawdzania stanu dostawcy",
@@ -25335,6 +25376,9 @@
   "98848c320b48a127": "Już w kompozytorze",
   "fa60e145858c3c42": ["Dodano odwołanie do ", ["issue"], " w kompozytorze."],
   "42b633fa314d2bfd": "Kontynuuj wątek",
+  "80e2f58c9949e30f": "Przywróć polecenie zgłoszenia",
+  "1f0f61f4e8ef1289": "Użyj {issue} jako odnośnika z identyfikatorem zgłoszenia, {title}, {url} lub {description}. Pozostaw puste, aby użyć domyślnego polecenia.",
+  "ea4e502f67e823d6": "Polecenie do pracy nad zgłoszeniem",
   "ab2a7b7700e6a0ea": "Pracuj nad zgłoszeniem",
   "63d910456a3170e5": "Dodaj do kompozytora",
   "346efb3899f32eb4": ["Dodaj ", ["issue"], " do kompozytora"],
@@ -25601,8 +25645,21 @@
   "a0a40e4f3b7652dd": [["label"], ": wpisy"],
   "6bfbb7478e35f0f6": "słownik",
   "08af79b31299d04c": [
-    { "i": 1, "v": "v" },
-    { "t": "span", "i": 2, "c": [" przez ", { "i": 3, "v": "v" }] }
+    {
+      "i": 1,
+      "v": "v"
+    },
+    {
+      "t": "span",
+      "i": 2,
+      "c": [
+        " przez ",
+        {
+          "i": 3,
+          "v": "v"
+        }
+      ]
+    }
   ],
   "1d39176684bf17b3": "Nie udało się wstawić instrukcji umiejętności. Wybierz kompletny, czytelny lokalny plik umiejętności.",
   "c626556267b04869": "Nie wysłano podyktowanej wiadomości. Zabezpiecz lub usuń klucze w pierwotnej wersji roboczej i wyślij ponownie.",
@@ -25626,11 +25683,21 @@
     " w ustawieniach Kontroli wersji."
   ],
   "a21254b9f28477f8": ["Konto ", ["label"], " dla ", ["repository"]],
-  "ee6b90e6f14ca6b5": ["Domyślne (", { "t": "RedactedLogin", "i": 1 }, ")"],
+  "ee6b90e6f14ca6b5": [
+    "Domyślne (",
+    {
+      "t": "RedactedLogin",
+      "i": 1
+    },
+    ")"
+  ],
   "affaa9baf4210546": "Domyślne",
   "9074ac3bf0bf490a": [
     "Ten login nie jest już zalogowany, więc ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " używa konta domyślnego."
   ],
   "4e1b110c75783939": "Usuń nadpisanie",
@@ -25777,6 +25844,10 @@
   "af82430ae1f4707a": "Wyświetl powiadomienie, gdy maszyna poprosi o dołączenie. Zamknięcie powiadomienia lub odrzucenie prośby wycisza nowe powiadomienia na 24 godziny.",
   "01a419e11bbdf6df": "Dodaj maszynę",
   "db97f5806fa2df30": "Zgłoszona nazwa",
+  "b0da7c2f75aac2d4": "Kontynuować tę sesję w Claude?",
+  "7220d6f5a8f618ce": "T3 Code zatrzyma lokalnego agenta i uruchomi Claude Remote Control w terminalu. Postępuj zgodnie z instrukcjami w terminalu, a następnie otwórz sesję na claude.ai/code. Zamknij terminal przed powrotem do T3 Code.",
+  "df598a8f198f497d": "Nie udało się uruchomić Claude Remote Control",
+  "ca762761f8b39999": "Kontynuuj w Claude…",
   "2fb6310fd5b5565b": "Nowe worktree trafiają do folderu obok każdego projektu, np. ~/dev/app.worktrees dla ~/dev/app. Istniejące worktree zostają tam, gdzie są.",
   "878c42c85069555c": "Umieszczenie worktree",
   "4a77f2d52ec96662": "Obok każdego projektu",

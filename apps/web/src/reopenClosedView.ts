@@ -140,7 +140,9 @@ export async function reopenClosedView(
         rightPanelHostRef(ref),
       ).surfaces.some((current) => current.kind === "files");
       panels.open(ref, "files");
-      if (!rootAlreadyExists && typeof surface.folderTrail === "string") {
+      if (!rootAlreadyExists && typeof surface.relativePath === "string") {
+        panels.openFile(ref, surface.relativePath, undefined, "preview");
+      } else if (!rootAlreadyExists && typeof surface.folderTrail === "string") {
         panels.navigateFolder(ref, surface.id, "", surface.folderTrail);
       }
       break;

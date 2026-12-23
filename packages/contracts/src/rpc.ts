@@ -618,6 +618,7 @@ export const WS_METHODS = {
   reviewGetDiffFileContents: "review.getDiffFileContents",
 
   terminalOpen: "terminal.open",
+  terminalContinueInClaude: "terminal.continueInClaude",
   terminalAttach: "terminal.attach",
   terminalObserve: "terminal.observe",
   terminalWrite: "terminal.write",
@@ -2194,6 +2195,17 @@ const WsTerminalOpenRpc = Rpc.make(WS_METHODS.terminalOpen, {
   error: Schema.Union([TerminalError, EnvironmentAuthorizationError]),
 });
 
+export class ContinueInClaudeError extends Schema.TaggedError<ContinueInClaudeError>()(
+  "ContinueInClaudeError",
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
+) {}
+
+const WsTerminalContinueInClaudeRpc = Rpc.make(WS_METHODS.terminalContinueInClaude, {
+  payload: Schema.Struct({ threadId: ThreadId, cwd: TrimmedNonEmptyString }),
+  success: Schema.Struct({ terminalId: Schema.String }),
+  error: Schema.Union([ContinueInClaudeError, EnvironmentAuthorizationError]),
+});
+
 const WsTerminalAttachRpc = Rpc.make(WS_METHODS.terminalAttach, {
   payload: TerminalAttachInput,
   success: TerminalAttachStreamEvent,
@@ -3011,6 +3023,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsReviewGetDiffPreviewRpc,
   WsReviewGetDiffFileContentsRpc,
   WsTerminalOpenRpc,
+  WsTerminalContinueInClaudeRpc,
   WsTerminalAttachRpc,
   WsTerminalObserveRpc,
   WsTerminalWriteRpc,

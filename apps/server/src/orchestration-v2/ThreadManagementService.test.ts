@@ -1,3 +1,14 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { SpawnExecutableResolution } from "@t3tools/shared/shell";
+import type { PtyProcess } from "@t3tools/shared/PtyAdapter";
+import * as FileSystem from "effect/FileSystem";
+import { makeScriptedProviderAdapter } from "../../testkit/McpToolkitSupport.ts";
+import {
+  makeProviderThread,
+  providerThreadUpdatedEvent,
+} from "../../testkit/PersistenceFixtures.ts";
+import { ClaudeProviderCapabilities } from "./Adapters/ClaudeAdapterSupport.ts";
+import * as ProcessRunner from "../processRunner.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { expect, it, vi } from "@effect/vitest";
 import {
@@ -11,12 +22,14 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ProviderThreadId,
+  ProviderSessionId,
   ProviderTurnId,
   RunId,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as DateTime from "effect/DateTime";
@@ -27,6 +40,7 @@ import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
+import * as TerminalManager from "../terminal/Manager.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
@@ -155,6 +169,146 @@ it("stamps authoritative provenance on commands that create threads or messages"
   expect(stamped).not.toHaveProperty("delegatedFrom");
   expect(stamped).not.toHaveProperty("initialMessage");
   expect(stamped).not.toHaveProperty("workflowRun");
+});
+
+it.effect("hands the exact idle Claude session to Remote Control once", () => {
+  const threadId = ThreadId.make("thread:claude-remote-control");
+  const providerThreadId = ProviderThreadId.make("provider-thread:claude-remote-control");
+  const providerSessionId = ProviderSessionId.make("provider-session:claude-remote-control");
+  const providerInstanceId = ProviderInstanceId.make("claude-work");
+  const nativeId = "37f2e7c1-8c11-4dcc-b561-16b737d878b2";
+  const claude = ProviderDriverKind.make("claudeAgent");
+  const selection = { instanceId: providerInstanceId, model: "sonnet" };
+  const writes: string[] = [];
+  const launches: Array<{ cwd: string; binary: string | undefined }> = [];
+  let claudeRuns = false;
+  return Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const cwd = yield* fs.makeTempDirectoryScoped();
+    const worktreePath = yield* fs.makeTempDirectoryScoped();
+    const terminal = yield* TerminalManager.makeWithOptions({
+      logsDir: cwd,
+      shellResolver: () => "/bin/zsh",
+      resolveProviderInstanceEnvironment: (id, env) => {
+        expect(id).toBe(providerInstanceId);
+        return Effect.succeed({ env: env ?? {}, unset: [] });
+      },
+      processTable: Effect.sync(() =>
+        claudeRuns ? [{ pid: 124, ppid: 123, name: "claude", command: "claude" }] : [],
+      ),
+      foregroundProcessGroup: (pid) => Effect.succeed(pid),
+      ptyAdapter: {
+        spawn: (input) =>
+          Effect.sync(() => {
+            launches.push({ cwd: input.cwd, binary: input.env.T3CODE_CLAUDE_REMOTE_BINARY });
+            let exit: (() => void) | undefined;
+            return {
+              pid: 123,
+              write(data) {
+                writes.push(data.toString());
+              },
+              resize() {},
+              kill() {
+                exit?.();
+              },
+              onExit(listener) {
+                exit = () => listener({ exitCode: 0, signal: null });
+                return () => {
+                  exit = undefined;
+                };
+              },
+              onData: () => () => {},
+            } satisfies PtyProcess;
+          }),
+      },
+    });
+    const adapter = makeScriptedProviderAdapter({
+      instanceId: providerInstanceId,
+      driver: claude,
+      model: selection.model,
+      cwd: worktreePath,
+      capabilities: ClaudeProviderCapabilities,
+      turns: [],
+    });
+    yield* Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const sink = yield* EventSink.EventSinkV2;
+      const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const service = yield* ThreadManagementService.ThreadManagementService;
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create-claude"),
+        threadId,
+        projectId: ProjectId.make("project:claude"),
+        title: "Remote Control",
+        modelSelection: selection,
+        runtimeMode: "full-access",
+        interactionMode: "plan",
+        branch: "feature",
+        worktreePath,
+        createdBy: "user",
+        creationSource: "web",
+      });
+      const openInT3 = sessions.open({
+        threadId,
+        providerSessionId,
+        modelSelection: selection,
+        runtimePolicy: { runtimeMode: "full-access", interactionMode: "plan", cwd: worktreePath },
+        initialNativeThreadId: nativeId,
+      });
+      yield* openInT3;
+      const now = yield* DateTime.now;
+      const run = makeRun(threadId, RunId.make("run:claude"), now, {
+        providerThreadId,
+        providerInstanceId,
+        modelSelection: selection,
+      });
+      yield* sink.write({
+        events: [
+          providerThreadUpdatedEvent(
+            "claude-saved",
+            makeProviderThread(threadId, providerThreadId, now, {
+              driver: claude,
+              providerInstanceId,
+              providerSessionId,
+              nativeThreadRef: { driver: claude, nativeId, strength: "strong" },
+            }),
+          ),
+          runEvent("claude-running", "run.created", {
+            ...run,
+            status: "running",
+            completedAt: null,
+          }),
+        ],
+      });
+      const launch = service
+        .continueInClaude({ threadId, cwd })
+        .pipe(Effect.provideService(TerminalManager.TerminalManager, terminal));
+      expect((yield* Effect.flip(launch)).message).toMatch(/Finish or stop/);
+      expect(yield* sessions.isLive(providerSessionId)).toBe(true);
+      expect(launches).toEqual([]);
+      yield* sink.write({ events: [runEvent("claude-done", "run.updated", run)] });
+      expect(yield* launch).toEqual({ threadId, terminalId: "claude-remote-control" });
+      claudeRuns = true;
+      expect(yield* sessions.isLive(providerSessionId)).toBe(false);
+      yield* launch;
+      expect(launches).toEqual([{ cwd: worktreePath, binary: "claude" }]);
+      expect(writes).toEqual([
+        ` "$T3CODE_CLAUDE_REMOTE_BINARY" --resume ${nativeId} --permission-mode plan --remote-control\r`,
+      ]);
+      // Two processes would both write the conversation, so T3 waits for the terminal's to end.
+      expect((yield* Effect.flip(openInT3)).message).toMatch(/open in Claude Remote Control/);
+      claudeRuns = false;
+      yield* openInT3;
+      expect(yield* sessions.isLive(providerSessionId)).toBe(true);
+      yield* launch;
+      expect(launches).toHaveLength(2);
+    }).pipe(Effect.provide(makeLayer({ adapters: [adapter] })));
+  }).pipe(
+    Effect.scoped,
+    Effect.provideService(SpawnExecutableResolution, (command) => command),
+    Effect.provide(ProcessRunner.layer.pipe(Layer.provideMerge(NodeServices.layer))),
+  );
 });
 
 it.effect(

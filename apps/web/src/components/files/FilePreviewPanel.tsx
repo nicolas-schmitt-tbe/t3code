@@ -2,6 +2,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { type FileTabMode, useRightPanelStore } from "~/rightPanelStore";
 import {
   DownloadIcon,
+  SaveIcon,
   CopyIcon,
   CheckIcon,
   Code2Icon,
@@ -120,9 +121,9 @@ import FileBrowserPanel from "./FileBrowserPanel";
 import { FileExplorerPane } from "./FileExplorerPane";
 import { FileBreadcrumbs } from "./FileBreadcrumbs";
 import { breadcrumbPathOf, retainedBreadcrumbTrail, trailChildOf } from "./filePath";
-import { ChunkedMarkdown } from "./ChunkedMarkdown";
+import { MarkdownReview } from "./MarkdownReview";
 import { createPositionMemory, PreviewPositionKey, previewPositionKey } from "./previewPosition";
-import { splitMarkdown } from "@t3tools/shared/markdownChunks";
+
 import {
   type FileCommentAnnotationEntry,
   type FileCommentAnnotationGroup,
@@ -171,6 +172,8 @@ import {
   changeFileSaveSession,
   dropFileDraft,
   saveOverChangedFile,
+  flushFileSaveSession,
+  handleFileSaveShortcut,
   useFileSaveSession,
 } from "./fileSaveSessions";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
@@ -185,6 +188,7 @@ import {
 const NO_FILE_REVISION_ATOM = Atom.make(null);
 
 interface FilePreviewPanelProps {
+  filesPanel?: boolean;
   environmentId: EnvironmentId;
   cwd: string;
   projectName: string;
@@ -1046,13 +1050,40 @@ function EditableFileSurface({
   const messages = useMessages();
   const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
   const removeReviewComment = useComposerDraftStore((store) => store.removeReviewComment);
-  const promptCommentIds = new Set(
-    useComposerDraftStore(
-      (store) =>
-        store.getComposerDraft(composerDraftTarget)?.reviewComments ?? EMPTY_REVIEW_COMMENTS,
-    ).map((comment) => comment.id),
+  const queued = useComposerDraftStore(
+    (store) => store.getComposerDraft(composerDraftTarget)?.reviewComments ?? EMPTY_REVIEW_COMMENTS,
   );
-  const [lineAnnotations, setLineAnnotations] = useState<FileCommentLineAnnotation[]>([]);
+  const promptCommentIds = new Set(queued.map((comment) => comment.id));
+  const [lineAnnotations, setLineAnnotations] = useState<FileCommentLineAnnotation[]>(() => {
+    const restored: FileCommentLineAnnotation[] = [];
+    for (const comment of queued) {
+      if (comment.sectionId !== `file:${relativePath}` || !comment.text) continue;
+      const startLine = comment.startIndex + 1;
+      const endLine = comment.endIndex + 1;
+      if (
+        buildFileReviewComment({
+          id: comment.id,
+          filePath: relativePath,
+          contents,
+          startLine,
+          endLine,
+          text: comment.text,
+        }).diff !== comment.diff
+      )
+        continue;
+      const entry: FileCommentAnnotationEntry = {
+        id: comment.id,
+        kind: "comment",
+        startLine,
+        endLine,
+        text: comment.text,
+      };
+      const existing = restored.find((row) => row.lineNumber === endLine);
+      if (existing) existing.metadata.entries.push(entry);
+      else restored.push({ lineNumber: endLine, metadata: { entries: [entry] } });
+    }
+    return restored;
+  });
   const [selectionOverride, setSelectionOverride] = useState<FileSelectionOverride | null>(null);
   const selectedRange =
     selectionOverride?.revealRequestId === revealRequestId ? selectionOverride.range : null;
@@ -1448,6 +1479,7 @@ function EditableFileSurface({
 }
 
 function RenderedMarkdownSurface({
+  composerDraftTarget,
   environmentId,
   cwd,
   relativePath,
@@ -1459,7 +1491,6 @@ function RenderedMarkdownSurface({
 }: Omit<
   EditableFileSurfaceProps,
   | "resolvedTheme"
-  | "composerDraftTarget"
   | "revealLine"
   | "revealRequestId"
   | "wordWrap"
@@ -1472,7 +1503,7 @@ function RenderedMarkdownSurface({
 }) {
   const saveTarget = { environmentId, cwd, relativePath };
   useFileSaveSession(saveTarget, onPendingChange);
-  const math = useClientSettings((settings) => settings.mathRenderingEnabled);
+
   const onTaskListChange = readOnly
     ? undefined
     : ({ markerOffset, checked }: { readonly markerOffset: number; readonly checked: boolean }) => {
@@ -1485,8 +1516,9 @@ function RenderedMarkdownSurface({
       };
 
   return (
-    <ChunkedMarkdown
-      {...splitMarkdown(contents, undefined, { math, mathHtmlBlocks: true })}
+    <MarkdownReview
+      contents={contents}
+      composerDraftTarget={composerDraftTarget}
       cwd={cwd}
       relativePath={relativePath}
       threadRef={threadRef}
@@ -1535,6 +1567,7 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
 }
 
 function FilePreviewPanelContent({
+  filesPanel = false,
   environmentId,
   cwd,
   projectName,
@@ -1650,7 +1683,10 @@ function FilePreviewPanelContent({
   });
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
-  const [explorerOpen, setExplorerOpen] = useState(initialExplorerOpen);
+  // One panel serves Files and the file tabs, and only the file tabs' choice is a saved preference.
+  const [filesExplorerOpen, setFilesExplorerOpen] = useState(true);
+  const [fileExplorerOpen, setFileExplorerOpen] = useState(initialExplorerOpen);
+  const explorerOpen = filesPanel ? filesExplorerOpen : fileExplorerOpen;
   const [documentActionsSlot, setDocumentActionsSlot] = useState<HTMLElement | null>(null);
   const showExplorer = shouldShowFileExplorer({
     relativePath: previewPath,
@@ -1845,7 +1881,11 @@ function FilePreviewPanelContent({
   const downloadFile = useFileDownload(environmentId);
   // PDFs, large text, and binary or document files render their own Save button.
   const rendersOwnSave = isPdf || showsLargeText || rendersDocumentPreview;
-  const handleSave =
+  const saveTarget =
+    mayOpenEditor && file.data && previewPath && !attachment
+      ? { environmentId, cwd, relativePath: previewPath }
+      : null;
+  const handleDownload =
     downloadFile && previewPath !== null && absolutePath !== null && !rendersOwnSave
       ? () => downloadFile(cwd, absolutePath)
       : null;
@@ -1898,15 +1938,16 @@ function FilePreviewPanelContent({
   }, [breadcrumbPath, breadcrumbTrail, canReadFiles]);
 
   const toggleExplorer = () => {
-    setExplorerOpen((current) => {
-      const next = !current;
-      try {
-        setLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, next, Schema.Boolean);
-      } catch (error) {
-        console.error(error);
-      }
-      return next;
-    });
+    if (filesPanel) {
+      setFilesExplorerOpen(!explorerOpen);
+      return;
+    }
+    setFileExplorerOpen(!explorerOpen);
+    try {
+      setLocalStorageItem(FILE_EXPLORER_STORAGE_KEY, !explorerOpen, Schema.Boolean);
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   const handleOpenInBrowser = () => {
@@ -2060,8 +2101,22 @@ function FilePreviewPanelContent({
               <Globe2 className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
-          {handleSave ? (
-            <FileSurfaceAction label={gt`Save file`} onPress={handleSave}>
+          {saveTarget ? (
+            <FileSurfaceAction
+              label={selectedFilePending ? gt`Save file` : gt`Saved`}
+              disabled={!selectedFilePending}
+              focusableWhenDisabled
+              onPress={() => flushFileSaveSession(saveTarget)}
+            >
+              {selectedFilePending ? (
+                <SaveIcon className="size-3.5" />
+              ) : (
+                <CheckIcon className="size-3.5" />
+              )}
+            </FileSurfaceAction>
+          ) : null}
+          {handleDownload ? (
+            <FileSurfaceAction label={gt`Download`} onPress={handleDownload}>
               <DownloadIcon className="size-3.5" />
             </FileSurfaceAction>
           ) : null}
@@ -2138,6 +2193,9 @@ function FilePreviewPanelContent({
         )}
       >
         <div
+          onKeyDownCapture={(event) => {
+            if (saveTarget) handleFileSaveShortcut(event.nativeEvent, saveTarget);
+          }}
           className={cn(
             "min-w-0 flex-1 flex-col overflow-hidden",
             previewPath
@@ -2331,6 +2389,7 @@ function FilePreviewPanelContent({
               </Suspense>
             ) : isMarkdown && renderMarkdown ? (
               <RenderedMarkdownSurface
+                composerDraftTarget={composerDraftTarget}
                 key={relativePath}
                 environmentId={environmentId}
                 cwd={cwd}

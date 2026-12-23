@@ -69,6 +69,8 @@ interface FileSaveSession {
   readonly listeners: Map<FilePendingListener, number>;
   readonly unsubscribeWritable: () => void;
   leases: number;
+  /** Leases whose surface can ask which text to keep when the file changed on disk. */
+  asking: number;
   /** The last release flushed, and the session stays open until that settles. */
   flushingOnRelease: boolean;
 }
@@ -112,7 +114,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       onFailed: (result) => {
         if (visibleFailures.has(key)) return;
         // An open panel asks which text to keep. A closed one cannot, so that failure shows here.
-        if (session.leases > 0 && isChangedOnDisk(result)) return;
+        if (session.asking > 0 && isChangedOnDisk(result)) return;
         const dismiss = deps.reportFailure(target, result, () => {
           if (visibleFailures.get(key) === dismiss) visibleFailures.delete(key);
         });
@@ -136,17 +138,23 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       listeners,
       unsubscribeWritable,
       leases: 0,
+      asking: 0,
       flushingOnRelease: false,
     };
     return session;
   };
 
-  const acquire = (target: FileSaveTarget, onPendingChange: FilePendingListener): (() => void) => {
+  const acquire = (
+    target: FileSaveTarget,
+    onPendingChange: FilePendingListener,
+    { asksOnConflict = true }: { readonly asksOnConflict?: boolean } = {},
+  ): (() => void) => {
     const key = fileSaveKey(target);
     const existing = sessions.get(key);
     const session = existing ?? create(key, target);
     sessions.set(key, session);
     session.leases += 1;
+    if (asksOnConflict) session.asking += 1;
     session.listeners.set(onPendingChange, (session.listeners.get(onPendingChange) ?? 0) + 1);
     if (!existing) recover(target, session.coordinator);
     else if (session.coordinator.unconfirmedContents !== null) {
@@ -158,6 +166,7 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
       if (released) return;
       released = true;
       session.leases -= 1;
+      if (asksOnConflict) session.asking -= 1;
       if (session.leases > 0) {
         const count = (session.listeners.get(onPendingChange) ?? 1) - 1;
         if (count > 0) session.listeners.set(onPendingChange, count);
@@ -172,6 +181,9 @@ export function createFileSaveSessions(deps: FileSaveSessionDeps) {
   return {
     /** Holds the file's session open until the returned release runs. */
     acquire,
+    flush(target: FileSaveTarget) {
+      sessions.get(fileSaveKey(target))?.coordinator.flush();
+    },
     /** Edits for a file nobody holds open are dropped, so retired editors stay inert. */
     change(target: FileSaveTarget, contents: string): void {
       const session = sessions.get(fileSaveKey(target));
@@ -291,13 +303,21 @@ const fileSaveSessions = createFileSaveSessions({
 
 /** Holds the file's save session while the surface is mounted; the last surface to leave flushes. */
 export function useFileSaveSession(
-  { environmentId, cwd, relativePath }: FileSaveTarget,
+  target: FileSaveTarget | null,
   onPendingChange: FilePendingListener,
+  /** False for a surface that cannot ask which text to keep, so a conflict shows as an error. */
+  asksOnConflict = true,
 ): void {
+  const { environmentId, cwd, relativePath } = target ?? {};
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the lease is a mount-scoped external resource; React runs every unmount cleanup before mount setups, so a surface switch flushes before the next surface recovers.
   useEffect(
-    () => fileSaveSessions.acquire({ environmentId, cwd, relativePath }, onPendingChange),
-    [environmentId, cwd, relativePath, onPendingChange],
+    () =>
+      environmentId && cwd && relativePath
+        ? fileSaveSessions.acquire({ environmentId, cwd, relativePath }, onPendingChange, {
+            asksOnConflict,
+          })
+        : undefined,
+    [environmentId, cwd, relativePath, onPendingChange, asksOnConflict],
   );
 }
 
@@ -328,4 +348,19 @@ if (typeof window !== "undefined" && window.desktopBridge === undefined) {
   window.addEventListener?.("beforeunload", (event) => {
     if (isAnyFileChangedOnDisk()) event.preventDefault();
   });
+}
+
+export const flushFileSaveSession = fileSaveSessions.flush;
+
+export function handleFileSaveShortcut(event: KeyboardEvent, target: FileSaveTarget) {
+  if (
+    !(event.metaKey || event.ctrlKey) ||
+    event.key.toLowerCase() !== "s" ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return;
+  event.preventDefault();
+  event.stopPropagation();
+  flushFileSaveSession(target);
 }

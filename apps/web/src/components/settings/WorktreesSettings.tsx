@@ -2,6 +2,7 @@ import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { useGT } from "gt-react";
 
 import { AdvancedSettings } from "./AdvancedSettings";
+import { IssueWorkPromptSettings } from "./IssueWorkPromptSettings";
 import { BranchNamingSettings } from "./BranchNamingSettings";
 import { WorktreeSubmodulesRow } from "./ProjectDefaultsSettings";
 import { ScopedSwitch } from "./ScopedSwitch";
@@ -74,6 +75,7 @@ export function WorktreesSettingsPanel() {
       </SettingsSection>
       <SettingsSection id="worktree-branches" title={gt`Branches`}>
         <BranchNamingSettings />
+        <IssueWorkPromptSettings />
       </SettingsSection>
       <WorktreeCleanupSection />
     </SettingsPageContainer>

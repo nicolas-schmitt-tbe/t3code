@@ -181,6 +181,7 @@ export async function startFanoutThread(input: {
  */
 export async function rewindToMessage(input: {
   readonly message: ChatMessage;
+  readonly beforeRevert?: () => Promise<void>;
   readonly environmentId: EnvironmentId;
   readonly routeThreadRef: ScopedThreadRef;
   readonly threadId: ThreadId;
@@ -232,6 +233,7 @@ export async function rewindToMessage(input: {
       );
     }
     const commandId = CommandId.make(randomUUID());
+    await input.beforeRevert?.();
     const unrestored = await waitForRevertedMessage(
       input.routeThreadRef,
       input.turnCount,

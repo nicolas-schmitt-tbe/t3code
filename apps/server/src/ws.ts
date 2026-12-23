@@ -1282,6 +1282,7 @@ export const VcsStatusAndWorkspaceWsRpcGroup = pickServerWsRpcGroup(
 
 const TERMINAL_WS_RPC_TAGS = [
   WS_METHODS.terminalOpen,
+  WS_METHODS.terminalContinueInClaude,
   WS_METHODS.terminalAttach,
   WS_METHODS.terminalWrite,
   WS_METHODS.terminalResize,
@@ -3302,6 +3303,10 @@ export const layerTerminalWsRpc = TerminalWsRpcGroup.toLayer(
               .pipe(Effect.provideService(TerminalManager.TerminalCwdRecovery, launch.recover)),
           ),
         ),
+      [WS_METHODS.terminalContinueInClaude]: (input) =>
+        threadManagement
+          .continueInClaude(input)
+          .pipe(Effect.provideService(TerminalManager.TerminalManager, terminalManager)),
       [WS_METHODS.terminalAttach]: (input, metadata) =>
         Stream.unwrap(
           prepareTerminalLaunch(input).pipe(

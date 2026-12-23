@@ -89,6 +89,8 @@ import {
 } from "../composerDraftStore";
 import * as Schema from "effect/Schema";
 import { threadHasStarted } from "../lib/chatThreadActions";
+import { latestExecutedRun } from "@t3tools/shared/orchestrationV2ThreadError";
+import { waitForAtomValue } from "../state/waitForAtomValue";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentThreadDetails } from "../state/threads";
 import {
@@ -1031,6 +1033,40 @@ export function getStartedThreadModelChangeBlockReason(
       msg("This thread does not support switching providers after it has started."),
     ),
   };
+}
+
+export async function stopRunForRewind(
+  threadRef: ScopedThreadRef,
+  runId: RunId,
+  interrupt: () => Promise<void>,
+) {
+  const atom = environmentThreadDetails.stateAtom(threadRef);
+  const latest = () =>
+    latestExecutedRun(Option.getOrNull(appAtomRegistry.get(atom).data)?.runs ?? []);
+  const changed = () =>
+    new Error(m(msg("The thread has changed. Select a message to rewind again.")));
+  const m = await getMessages();
+  const run = latest();
+  if (run?.id !== runId) throw changed();
+  const settled = (status: typeof run.status) =>
+    status === "completed" ||
+    status === "interrupted" ||
+    status === "failed" ||
+    status === "cancelled";
+  if (settled(run.status)) return;
+  await interrupt();
+  // Interrupt acceptance precedes the terminal event required by checkpoint rollback.
+  const stopped = await waitForAtomValue({
+    registry: appAtomRegistry,
+    atom,
+    timeoutMs: 30_000,
+    predicate: () => {
+      const current = latest();
+      return current?.id !== runId || settled(current.status);
+    },
+  });
+  if (!stopped) throw new Error(m(msg("Interrupt the current turn before reverting checkpoints.")));
+  if (latest()?.id !== runId) throw changed();
 }
 
 export async function waitForRevertedMessage(

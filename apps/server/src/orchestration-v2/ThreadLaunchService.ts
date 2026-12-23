@@ -53,6 +53,7 @@ import {
   buildTemporaryWorktreeBranchName,
   flattenTemporaryWorktreeBranchName,
   formatGeneratedBranchName,
+  freeBranchName,
   isTemporaryWorktreeBranch,
 } from "@t3tools/shared/git";
 
@@ -2046,7 +2047,31 @@ const make = Effect.gen(function* () {
     Effect.fn("ThreadLaunchService.resolveClientWorkspaceStrategy")(function* (input) {
       const strategy = input.workspaceStrategy;
       if (strategy.type !== "worktree") return strategy;
-      const { baseRef, plainProjectBaseRef, ...worktree } = strategy;
+      const { baseRef, plainProjectBaseRef, linearIssueBranch, ...worktree } = strategy;
+      if (linearIssueBranch && !worktree.branch) {
+        const project = yield* projects
+          .getById(input.projectId)
+          .pipe(Effect.orElseSucceed(() => Option.none()));
+        const hasDevelop =
+          Option.isSome(project) &&
+          (yield* git
+            .hasRefNamed({
+              cwd: project.value.workspaceRoot,
+              refName: "develop",
+              branchesOnly: true,
+            })
+            .pipe(Effect.orElseSucceed(() => false)));
+        // Nobody chose this name, so a second thread for the issue gets the next free one.
+        const localBranches = Option.isSome(project)
+          ? yield* git
+              .listLocalBranchNames(project.value.workspaceRoot)
+              .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+          : [];
+        worktree.branch = freeBranchName(
+          hasDevelop ? `feature/${linearIssueBranch}` : linearIssueBranch,
+          localBranches,
+        );
+      }
       const hasSelectedRepositories = (worktree.repositories?.length ?? 0) > 0;
       if (baseRef !== undefined && hasSelectedRepositories) return { ...worktree, baseRef };
       if (yield* isNonGitProject(input.projectId)) {

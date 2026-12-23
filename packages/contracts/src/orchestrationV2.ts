@@ -4572,6 +4572,9 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
       ...fields,
       baseRef: Schema.optionalKey(GitRefName),
       plainProjectBaseRef: Schema.optionalKey(GitRefName),
+      linearIssueBranch: Schema.optionalKey(
+        GitRefName.check(Schema.isPattern(/^[a-zA-Z0-9]+-\d+\/[a-z0-9]+(?:-[a-z0-9]+){0,4}$/)),
+      ),
     })),
   ]),
   /** The group a new thread starts in. Ignored for an existing thread or while Thread groups is off. */

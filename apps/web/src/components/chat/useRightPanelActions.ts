@@ -352,6 +352,15 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
 
   const shortcuts = {
     "rightPanel.toggle": () => toggleRightPanel(),
+    "rightPanel.toggleFiles": ({ event }) => {
+      if (!activeThreadRef || !activeProject) return false;
+      if (event.repeat) return;
+      if (activeRightPanelSurface?.kind === "files") {
+        useRightPanelStore.getState().close(activeThreadRef);
+      } else {
+        addFilesSurface();
+      }
+    },
     "rightPanel.toggleMaximized": ({ event }) => {
       if (!event.repeat) toggleRightPanelMaximized();
     },

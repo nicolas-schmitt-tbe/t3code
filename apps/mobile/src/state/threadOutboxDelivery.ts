@@ -1294,6 +1294,7 @@ export function createThreadOutboxDelivery(options?: { readonly onDrain?: () => 
       input: buildProjectThreadStartTurnInput(
         {
           projectId: creation.projectId,
+          ...(creation.linkedIssue ? { linkedIssue: creation.linkedIssue } : {}),
           projectCwd,
           threadId: queuedMessage.threadId,
           commandId: queuedMessage.commandId,

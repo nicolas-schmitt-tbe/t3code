@@ -12,8 +12,10 @@ import type {
 import {
   canonicalJsonDigest,
   type ChatAttachment,
+  ClaudeSettings,
   CommandId,
   isCompactionCommandMessage,
+  ContinueInClaudeError,
   isDelegatedAppThread,
   isListedThreadLineage,
   isOrchestrationV2WorkActive,
@@ -91,6 +93,11 @@ import * as ServerSettings from "../serverSettings.ts";
 import { ThreadWorktreeRestore } from "../workspace/restoreMissingWorktree.ts";
 import { checkOutput, outputRequestProblem } from "./runOutput.ts";
 import { routineSpan } from "@t3tools/shared/observability";
+import { projectScriptTerminalInput } from "@t3tools/shared/projectScripts";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
+import { deriveProviderInstanceConfigMap } from "../provider/ProviderInstanceRegistryHydration.ts";
+import { TerminalManager } from "../terminal/Manager.ts";
 
 export type ThreadManagementSendMode = "auto" | "queue" | "steer" | "restart";
 
@@ -602,6 +609,10 @@ export interface ThreadManagementServiceShape {
   readonly forceStopThread: (
     input: OrchestrationV2ForceStopThreadInput,
   ) => Effect.Effect<OrchestrationV2ForceStopThreadResult, OrchestrationV2ForceStopThreadError>;
+  readonly continueInClaude: (input: {
+    readonly threadId: ThreadId;
+    readonly cwd: string;
+  }) => Effect.Effect<{ readonly terminalId: string }, ContinueInClaudeError, TerminalManager>;
   readonly awaitBackgroundTasks: (input: {
     readonly threadId: ThreadId;
     readonly taskIds: ReadonlyArray<string>;
@@ -693,6 +704,8 @@ const SETTLE_AFTER_RUN_WAIT_MS = 24 * 60 * 60 * 1_000;
 const FORCE_STOP_REASON = "Force stopped by user";
 const FORCE_STOP_RELEASE_WAIT = "10 seconds";
 const isForceStopThreadError = Schema.is(OrchestrationV2ForceStopThreadError);
+const isContinueInClaudeError = Schema.is(ContinueInClaudeError);
+const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettings);
 
 const make = Effect.gen(function* () {
   const observe = yield* HistoryReads.HistoryReads;
@@ -712,6 +725,158 @@ const make = Effect.gen(function* () {
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
   const worktreeRestore = yield* ThreadWorktreeRestore;
+  const claudeHandoff = yield* Semaphore.make(1);
+
+  const continueInClaude: ThreadManagementServiceShape["continueInClaude"] = Effect.fn(
+    "ThreadManagementService.continueInClaude",
+  )(function* ({ threadId, cwd }) {
+    const terminal = yield* TerminalManager;
+    const readThread = orchestrator.getThreadRecords(threadId, [
+      "runs",
+      "runtimeRequests",
+      "providerThreads",
+    ]);
+    const target = { threadId, terminalId: "claude-remote-control" };
+
+    return yield* claudeHandoff
+      .withPermits(1)(
+        Effect.gen(function* () {
+          const records = yield* readThread;
+          const providerThread = records.providerThreads.find(
+            (candidate) => candidate.id === records.thread.activeProviderThreadId,
+          );
+          const nativeId = providerThread?.nativeThreadRef?.nativeId;
+          if (
+            records.thread.deletedAt !== null ||
+            providerThread?.driver !== "claudeAgent" ||
+            typeof nativeId !== "string" ||
+            !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(nativeId)
+          ) {
+            return yield* new ContinueInClaudeError({
+              message: "This thread has no saved Claude session.",
+            });
+          }
+          const blocked = new ContinueInClaudeError({
+            message: "Finish or stop the thread’s work before continuing online.",
+          });
+          if (
+            Orchestrator.threadHasUnfinishedWork(records) ||
+            (providerThread.pendingBackgroundTasks?.length ?? 0) > 0
+          )
+            return yield* blocked;
+          // Claude would resume the turns a rewind removed until T3 Code continues from its head.
+          if (providerThread.nativeConversationHeadRef !== null) {
+            return yield* new ContinueInClaudeError({
+              message: "Send a message after rewinding this thread before continuing online.",
+            });
+          }
+          // The terminal outlives Claude, so a shell left at its prompt is closed, not reused.
+          const isOpenInTerminal = terminal.closeIdle(target).pipe(
+            Effect.andThen(terminal.listMetadata),
+            Effect.map((entries) =>
+              entries.some(
+                (entry) =>
+                  entry.threadId === threadId &&
+                  entry.terminalId === target.terminalId &&
+                  entry.status === "running",
+              ),
+            ),
+          );
+          if (yield* isOpenInTerminal) return target;
+
+          let launching = true;
+          yield* sessions.holdElsewhere({
+            nativeThreadId: nativeId,
+            isHeld: Effect.suspend(() => (launching ? Effect.succeed(true) : isOpenInTerminal)),
+          });
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              launching = false;
+            }),
+          );
+          // A turn that started before the hold is already recorded.
+          if (Orchestrator.threadHasUnfinishedWork(yield* readThread)) return yield* blocked;
+
+          const sessionId = providerThread.providerSessionId;
+          if (sessionId !== null && (yield* sessions.isLive(sessionId))) {
+            const released = yield* sessions.releaseUnlessBusy({
+              providerSessionId: sessionId,
+              ownProviderThreadIds: [],
+              throughRunOrdinal: 0,
+              reason: "manual_shutdown",
+              keepIf: readThread.pipe(
+                Effect.map(
+                  (current) =>
+                    current.thread.activeProviderThreadId !== providerThread.id ||
+                    Orchestrator.threadHasUnfinishedWork(current),
+                ),
+                Effect.orElseSucceed(() => true),
+              ),
+            });
+            if (!released) return yield* blocked;
+          }
+
+          const settings = yield* serverSettings.getSettings;
+          const instance =
+            deriveProviderInstanceConfigMap(settings)[providerThread.providerInstanceId];
+          const config = Option.getOrUndefined(decodeClaudeSettings(instance?.config ?? {}));
+          const executable = expandHomePath(
+            config?.binaryPath || "claude",
+            yield* HostProcess.HomeDirectory,
+          );
+          const opened = yield* terminal.open(
+            {
+              ...target,
+              cwd: records.thread.worktreePath ?? cwd,
+              worktreePath: records.thread.worktreePath,
+              providerInstanceId: providerThread.providerInstanceId,
+              env: { T3CODE_CLAUDE_REMOTE_BINARY: executable },
+            },
+            { closeOnInterrupt: true },
+          );
+          const pid = opened.pid;
+          if (pid === null || opened.status !== "running") {
+            return yield* new ContinueInClaudeError({
+              message: "The Claude Remote Control terminal could not start.",
+            });
+          }
+          yield* Effect.gen(function* () {
+            const shellPath = yield* terminal.getShell(target);
+            const shell = shellPath
+              .split(/[/\\]/)
+              .at(-1)
+              ?.toLowerCase()
+              .replace(/\.exe$/, "");
+            if (shell === "cmd") {
+              return yield* new ContinueInClaudeError({
+                message: "Claude Remote Control needs PowerShell instead of Command Prompt.",
+              });
+            }
+            const command =
+              shell === "pwsh" || shell === "powershell"
+                ? "& $env:T3CODE_CLAUDE_REMOTE_BINARY"
+                : shell === "nu"
+                  ? "^$env.T3CODE_CLAUDE_REMOTE_BINARY"
+                  : '"$T3CODE_CLAUDE_REMOTE_BINARY"';
+            yield* terminal.write({
+              ...target,
+              expectedPid: pid,
+              data: projectScriptTerminalInput(
+                `${command} --resume ${nativeId} --permission-mode ${records.thread.interactionMode === "plan" ? "plan" : "default"} --remote-control`,
+              ),
+            });
+          }).pipe(Effect.onError(() => terminal.close(target).pipe(Effect.ignore)));
+          return target;
+        }).pipe(Effect.scoped),
+      )
+      .pipe(
+        Effect.mapError((cause) =>
+          isContinueInClaudeError(cause)
+            ? cause
+            : new ContinueInClaudeError({ message: cause.message, cause }),
+        ),
+      );
+  });
 
   const assertProviderInstanceEnabled: ThreadManagementServiceShape["assertProviderInstanceEnabled"] =
     (input) =>
@@ -2478,6 +2643,7 @@ const make = Effect.gen(function* () {
     stopDelegatedTasks,
     stopWorkflow,
     forceStopThread,
+    continueInClaude,
     awaitBackgroundTasks,
     getThreadEventSequence: orchestrator.getThreadEventSequence,
     recoverDelegatedTask: orchestrator.recoverDelegatedTask,

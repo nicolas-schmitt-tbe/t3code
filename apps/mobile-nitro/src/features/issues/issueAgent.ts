@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
   issueWorkPrompt,
+  issuePromptTemplate,
   draftLinkedIssueFromDetail,
   issueAgentThread,
   issueThreadKey,
@@ -19,7 +20,7 @@ import { m as mNow } from "../../i18n/messages.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { forgeEnvironmentsAtom, issues } from "../../state/forge.ts";
 import { beginNewChatFromIssue } from "../../state/newChat.ts";
-import { useEnvironmentScope } from "../../state/server.ts";
+import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { environmentProjects, environmentThreadShells } from "../../state/threads.ts";
 import { chooseOption } from "../../ui/uikit.ts";
 import { queueComposerDraft } from "../thread/Composer.tsx";
@@ -34,6 +35,7 @@ type LinkedThread = IssueLinkedThreadsResult["threads"][number];
 export function useIssueAgent(params: IssueParams, detail: IssueDetail | null) {
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const target = issueTarget(params);
+  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(target.environmentId));
   const listsThreads =
     useAtomValue(forgeEnvironmentsAtom).find(
       (environment) => environment.environmentId === params.environmentId,
@@ -84,6 +86,7 @@ export function useIssueAgent(params: IssueParams, detail: IssueDetail | null) {
 
   const startNewThread = () => {
     if (detail === null || !canAsk) return;
+    const template = issuePromptTemplate(serverConfig?.settings, target.input.projectId);
     const draft = beginNewChatFromIssue({
       environmentId: params.environmentId,
       projectId: params.projectId,
@@ -91,7 +94,7 @@ export function useIssueAgent(params: IssueParams, detail: IssueDetail | null) {
     });
     queueComposerDraft(
       { environmentId: params.environmentId, threadId: draft.threadId },
-      issueWorkPrompt(detail),
+      issueWorkPrompt(detail, template),
     );
     navigation.push("NewChat");
   };

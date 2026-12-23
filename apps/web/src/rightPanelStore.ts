@@ -63,6 +63,8 @@ export type RightPanelSurface =
   | {
       id: "files";
       kind: "files";
+      relativePath?: string;
+      revealRequestId?: number;
       /** Set when breadcrumbs moved a folder browser up to the workspace root. */
       folderTrail?: string;
     }
@@ -372,6 +374,12 @@ const browserSurface = (tabId: string | null): RightPanelSurface =>
     : { id: "browser:new", kind: "preview", resourceId: null };
 
 type FileSurface = Extract<RightPanelSurface, { kind: "file" }>;
+
+export function filePendingSurfaceId(surface: RightPanelSurface) {
+  return surface.kind === "files" && surface.relativePath
+    ? `file:${surface.relativePath}`
+    : surface.id;
+}
 
 export function isPreviewFileSurface(
   surface: RightPanelSurface,
@@ -808,6 +816,22 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                     ) {
                       const { folderTrail: _invalid, ...rest } = surface;
                       surface = rest;
+                    }
+                    if (surface.kind === "files") {
+                      const { relativePath, revealRequestId, ...root } = surface;
+                      return [
+                        typeof relativePath === "string"
+                          ? {
+                              ...root,
+                              relativePath,
+                              revealRequestId:
+                                typeof revealRequestId === "number" &&
+                                Number.isSafeInteger(revealRequestId)
+                                  ? revealRequestId
+                                  : 0,
+                            }
+                          : root,
+                      ];
                     }
                     if (surface.kind === "file") {
                       const revealLine =
@@ -1322,11 +1346,24 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               return upsertSurface(current, singletonSurface("files"));
             }
             const relativePath = normalizeWorkspaceFilePath(requestedPath);
-            const withoutStandaloneExplorer = current.surfaces.filter(
-              (surface) => surface.kind !== "files",
-            );
+            if (current.activeSurfaceId === "files" && tabMode === "preview") {
+              return {
+                ...current,
+                isOpen: true,
+                surfaces: current.surfaces.map((surface) =>
+                  surface.kind === "files"
+                    ? {
+                        id: surface.id,
+                        kind: surface.kind,
+                        relativePath,
+                        revealRequestId: ++lastFileRevealRequestId,
+                      }
+                    : surface,
+                ),
+              };
+            }
             const surfaceId = `file:${relativePath}` as const;
-            const existing = withoutStandaloneExplorer.find(
+            const existing = current.surfaces.find(
               (surface): surface is FileSurface =>
                 surface.id === surfaceId && surface.kind === "file",
             );
@@ -1337,20 +1374,16 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               ++lastFileRevealRequestId,
               preview ? "preview" : "kept",
             );
-            const previewIndex = preview
-              ? withoutStandaloneExplorer.findIndex(isPreviewFileSurface)
-              : -1;
+            const previewIndex = preview ? current.surfaces.findIndex(isPreviewFileSurface) : -1;
             return {
               ...current,
               isOpen: true,
               activeSurfaceId: surface.id,
               surfaces: existing
-                ? withoutStandaloneExplorer.map((entry) =>
-                    entry.id === surface.id ? surface : entry,
-                  )
+                ? current.surfaces.map((entry) => (entry.id === surface.id ? surface : entry))
                 : previewIndex < 0
-                  ? [...withoutStandaloneExplorer, surface]
-                  : withoutStandaloneExplorer.map((entry, index) =>
+                  ? [...current.surfaces, surface]
+                  : current.surfaces.map((entry, index) =>
                       index === previewIndex ? surface : entry,
                     ),
             };
@@ -1411,27 +1444,19 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
             );
             const surfaces = current.surfaces.flatMap((surface, i) => {
               if (i === index) {
-                const kept = keepSource ? [source] : [];
+                const kept = keepSource && target.id !== source.id ? [source] : [];
                 return existing ? kept : [...kept, target];
               }
-              return !existing && target.kind === "file" && surface.kind === "files"
-                ? []
-                : [surface];
+              return [surface];
             });
             return { ...current, isOpen: true, activeSurfaceId: target.id, surfaces };
           }),
         ),
       openAttachment: (ref, attachment) =>
         set((state) =>
-          userAction(state, scopedThreadKey(ref), (current) => {
-            const withoutStandaloneExplorer = current.surfaces.filter(
-              (surface) => surface.kind !== "files",
-            );
-            return upsertSurface(
-              { ...current, surfaces: withoutStandaloneExplorer },
-              attachmentSurface(attachment),
-            );
-          }),
+          userAction(state, scopedThreadKey(ref), (current) =>
+            upsertSurface(current, attachmentSurface(attachment)),
+          ),
         ),
       openTerminal: (ref, terminalId) =>
         set((state) =>

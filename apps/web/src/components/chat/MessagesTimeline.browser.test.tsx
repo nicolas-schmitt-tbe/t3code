@@ -293,6 +293,54 @@ function setup({ scheduledTasks = [] as ReadonlyArray<{ id: string; title: strin
 const TASK_ID = ScheduledTaskId.make("task-1");
 const AUTOMATION_PROMPT = "Triage the inbox\n\nLabel every new issue and close duplicates.";
 
+it("lets the running prompt be revised without stopping it on open or cancel", async () => {
+  const props = baseProps();
+  const runId = RunId.make("active");
+  const onConfirm = vi.fn();
+  await using screen = await renderElement(
+    <RegistryContext value={appAtomRegistry}>
+      <MessagesTimeline
+        {...props}
+        isWorking
+        runningRunId={runId}
+        timelineEntries={[message("Original", { runId, inputIntent: "turn_start" }, "prompt")]}
+        supportsConversationRollback
+        threadStartCheckpointAvailable
+        availableRevertTurnCounts={new Map([[null, 0]])}
+        onRevertToTurnCount={(turnCount, messageId) =>
+          openRevertConfirm(props.routeThreadKey, {
+            turnCount,
+            messageId,
+            edit: { runId, text: "Original" },
+          })
+        }
+      />
+      <RevertConfirmHost
+        threadKey={props.routeThreadKey}
+        environmentId={ENVIRONMENT_ID}
+        projection={null}
+        worktreePath={null}
+        taskFolderPath={null}
+        onConfirm={onConfirm}
+      />
+    </RegistryContext>,
+  );
+  const pencil = screen.getByRole("button", { name: "Edit from here" });
+  await pencil.click();
+  const editor = page.getByRole("textbox", { name: "Edit from here" });
+  await editor.fill("Discard");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  expect(onConfirm).not.toHaveBeenCalled();
+  await pencil.click();
+  await expect.element(editor).toHaveValue("Original");
+  await editor.fill("Revised");
+  await page.getByRole("button", { name: "Revert and keep changes" }).click();
+  expect(onConfirm).toHaveBeenCalledWith(0, MessageId.make("prompt"), false, {
+    runId,
+    text: "Revised",
+  });
+});
+
 it("opens Edit on the first destination prompt and only offers a conversation rewind", async () => {
   const props = baseProps();
   const runs = ["failed", "destination", "later"].map((id) => RunId.make(id));

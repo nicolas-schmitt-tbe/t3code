@@ -78,7 +78,11 @@ import {
 import { isElectron } from "~/env";
 import type { DesktopPreviewOverlay } from "~/previewStateStore";
 import { linkedThreadTitle } from "~/linkedThreadSurface";
-import { isPreviewFileSurface, type RightPanelSurface } from "~/rightPanelStore";
+import {
+  filePendingSurfaceId,
+  isPreviewFileSurface,
+  type RightPanelSurface,
+} from "~/rightPanelStore";
 import { cn } from "~/lib/utils";
 import { issueStatePresentation } from "~/components/issue/issuePresentation";
 import { issueEnvironment } from "~/state/issues";
@@ -1531,7 +1535,11 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
     }
     if (surface.kind === "device" && props.onRenameDevice)
       items.push({ id: "rename", label: gt`Rename` });
-    if (surface.kind === "file" && surface.attachment === undefined) {
+    const copiedPath =
+      surface.kind === "files" || (surface.kind === "file" && surface.attachment === undefined)
+        ? surface.relativePath
+        : undefined;
+    if (copiedPath !== undefined) {
       items.push({ id: "copy-path", label: gt`Copy path` });
     }
     const menuPreviewTabId = previewTabIdOf(surface, props.previewSessions);
@@ -1595,9 +1603,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
         setRenamingDevice(surface.id);
         break;
       case "copy-path":
-        if (surface.kind === "file" && surface.attachment === undefined) {
-          props.onCopyFilePath(surface.relativePath);
-        }
+        if (copiedPath !== undefined) props.onCopyFilePath(copiedPath);
         break;
       case "duplicate":
         props.onDuplicateBrowser?.(surface);
@@ -1799,7 +1805,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
                       active={surface.id === props.activeSurfaceId}
                       selected={selectedIds.includes(surface.id)}
                       tabListRef={tabListRef}
-                      pending={props.pendingSurfaceIds.has(surface.id)}
+                      pending={props.pendingSurfaceIds.has(filePendingSurfaceId(surface))}
                       title={surfaceTitle(
                         surface,
                         props.previewSessions,

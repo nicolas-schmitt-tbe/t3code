@@ -29,6 +29,7 @@ export type ThreadActionMenuId =
   | "share-guest"
   | "move-workspace"
   | "continue-elsewhere"
+  | "continue-in-claude"
   | "copy"
   | "copy-path"
   | "copy-branch"
@@ -156,6 +157,7 @@ export type SidebarThreadMenuState = Omit<
   readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
+  readonly canContinueInClaude?: boolean;
 };
 
 /**
@@ -493,6 +495,15 @@ export function buildSidebarThreadMenuItems(
       ),
     ],
     [
+      ...(state.canContinueInClaude
+        ? [
+            {
+              id: "continue-in-claude" as const,
+              label: resolve(msg("Continue in Claude…")),
+              disabled: state.isRunning,
+            },
+          ]
+        : []),
       ...(state.canPopout
         ? [
             {

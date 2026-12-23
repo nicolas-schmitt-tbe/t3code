@@ -19,6 +19,7 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   HammerIcon,
+  LinkIcon,
   ListFilterIcon,
   MessageSquarePlusIcon,
   ReplyIcon,
@@ -553,6 +554,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   fixFindingLabel: requestedFixFindingLabel,
   fixCheckLabel: requestedFixCheckLabel,
   onFixFinding,
+  onAddCommentLink,
   onAddToChat,
   onQuoteReply,
   onRefresh,
@@ -577,6 +579,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
   onFixFinding?: (finding: PullRequestFinding) => void;
   /** Absent where there is no composer beside the panel to add a remark to. */
   onAddToChat?: (subject: PullRequestChatSubject) => void;
+  onAddCommentLink?: (url: string) => void;
   /** Absent when the viewer cannot comment; opens the composer with the comment quoted. */
   onQuoteReply?: (quote: string) => void;
   onRefresh: () => void;
@@ -914,6 +917,7 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
     { reply = false }: { reply?: boolean } = {},
   ) => {
     const body = visibleBody(comment.body);
+    const commentUrl = comment.url;
     const outcome = pullRequestReviewOutcome(comment.reviewState);
     const finding: PullRequestFinding | null =
       reply ||
@@ -959,6 +963,12 @@ export const PullRequestSummaryTab = memo(function PullRequestSummaryTab({
                     : fixFindingLabel}
                 </span>
               </span>
+            </Button>
+          ) : null}
+          {finding && onAddCommentLink && commentUrl ? (
+            <Button size="xs" variant="ghost" onClick={() => onAddCommentLink(commentUrl)}>
+              <LinkIcon className="size-3" />
+              <T>Add link</T>
             </Button>
           ) : null}
           {resolveButtonFor(thread)}

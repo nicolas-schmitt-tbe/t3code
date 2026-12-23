@@ -23,6 +23,7 @@ import { lazyPanel } from "../../lib/lazyPanel";
 import type { SideChatParentPanel } from "../../lib/sideChatPane";
 import {
   type FileTabMode,
+  filePendingSurfaceId,
   type RightPanelSurface,
   useRightPanelStore,
 } from "../../rightPanelStore";
@@ -229,11 +230,12 @@ function FilePanel(
       keybindings={props.keybindings}
       availableEditors={files.availableEditors}
       openInShortcutEnabled={props.visible && shown}
-      relativePath={surface.kind === "file" ? surface.relativePath : null}
+      filesPanel={surface.kind === "files"}
+      relativePath={surface.relativePath ?? null}
       {...(attachment ? { attachment } : {})}
       keptDocumentPaths={props.keptDocumentPaths}
       revealLine={surface.kind === "file" ? (surface.revealLine ?? null) : null}
-      revealRequestId={surface.kind === "file" ? surface.revealRequestId : 0}
+      revealRequestId={surface.revealRequestId ?? 0}
       onOpenFile={files.onOpenFile}
       onAttachFile={files.onAttachFile}
       onNavigateFolder={(relativePath, folderTrail, keepSource) =>
@@ -243,7 +245,7 @@ function FilePanel(
       }
       folderTrail={surface.folderTrail}
       onPendingChange={files.onPendingChange}
-      selectedFilePending={surface.kind === "file" && files.pendingSurfaceIds.has(surface.id)}
+      selectedFilePending={files.pendingSurfaceIds.has(filePendingSurfaceId(surface))}
       workspaceMutationId={shown ? props.workspaceMutationId : workspaceMutationId}
     />
   );

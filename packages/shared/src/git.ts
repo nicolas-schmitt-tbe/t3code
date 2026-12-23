@@ -87,7 +87,7 @@ function nestedRefParentsUnder(refNames: ReadonlySet<string>, base: string): Set
   return parents;
 }
 
-export function resolveBranchNameSuffix(
+function resolveBranchNameSuffix(
   existingRefs: ReadonlySet<string>,
   base: string,
   isLeaf = true,
@@ -98,6 +98,22 @@ export function resolveBranchNameSuffix(
     candidate = `${base}-${suffix}`;
   }
   return candidate;
+}
+
+/** Loose refs are files, so on a case-insensitive filesystem names differing only in case collide. */
+export function nestsUnderAnyBranch(branch: string, existing: readonly string[]): boolean {
+  const key = branch.toLowerCase();
+  return existing.some((name) => key.startsWith(`${name.toLowerCase()}/`));
+}
+
+/** `branch`, or the closest name to it that Git can still create beside the existing ones. */
+export function freeBranchName(branch: string, existing: readonly string[]): string {
+  // A branch named like a parent path blocks every suffix beneath it, so flatten to a sibling.
+  const desired = nestsUnderAnyBranch(branch, existing) ? branch.replaceAll("/", "-") : branch;
+  const base = desired.toLowerCase();
+  const taken = new Set(existing.map((name) => name.toLowerCase()));
+  // Keep the requested spelling; only the numbered suffix comes from the lowercase search.
+  return desired + resolveBranchNameSuffix(taken, base).slice(base.length);
 }
 
 export function resolveAutoFeatureBranchName(

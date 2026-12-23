@@ -60,6 +60,14 @@ When the [Claude in Chrome extension](https://code.claude.com/docs/en/chrome) is
 - Turning off **Settings → Browser → Agent browser access** only stops T3 Code from turning it on automatically. Your explicit Claude in Chrome settings still apply. Project settings cannot turn it on.
 - Claude acts on sites under your normal Claude permissions. Your permission mode and rules decide when it asks first.
 
+## Continue in Claude
+
+When a Claude thread is idle, right-click it in the sidebar and choose **Continue in Claude…**. This releases T3 Code’s agent and opens a terminal running [Claude Code Remote Control](https://code.claude.com/docs/en/remote-control) for the same saved session. Follow any prompts in the terminal, then use the session link it prints or find the session at [claude.ai/code](https://claude.ai/code).
+
+Remote Control requires a supported Claude Code CLI and a full Claude subscription login on the machine that owns the thread. API keys and inference-only tokens from `claude setup-token` do not work. Keep that machine and terminal running while you work online. Close the terminal tab, not just the drawer, before sending messages in T3 Code again.
+
+While Claude runs in that terminal, the thread refuses new messages. The turns you take online stay in Claude's session and are not added to the thread's history, but the next message you send here continues from them.
+
 ## OpenRouter and local routers
 
 Create a separate Claude instance with its own config directory (e.g. `~/.claude_openrouter`, after running `/logout` if it had a cached Anthropic login) and set **Environment variables**:

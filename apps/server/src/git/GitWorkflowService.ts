@@ -49,6 +49,7 @@ export class GitWorkflowService extends Context.Service<
       readonly refName: string;
     }) => Effect.Effect<boolean, GitCommandError>;
     readonly hasRefNamed: (input: {
+      readonly branchesOnly?: boolean;
       readonly cwd: string;
       readonly refName: string;
     }) => Effect.Effect<boolean, GitCommandError>;
@@ -379,13 +380,25 @@ const makeWithGitManager = Effect.fn("GitWorkflowService.makeWithGitManager")(fu
                 cwd: input.cwd,
                 args: [
                   "for-each-ref",
-                  "--count=1",
                   "--format=%(refname)",
-                  `refs/**/${input.refName}`,
+                  ...(input.branchesOnly
+                    ? [`refs/heads/${input.refName}`, `refs/remotes/*/${input.refName}`]
+                    : ["--count=1", `refs/**/${input.refName}`]),
                 ],
               }),
             ),
-            Effect.map((result) => result.stdout.trim().length > 0),
+            Effect.map((result) =>
+              input.branchesOnly
+                ? result.stdout
+                    .split("\n")
+                    .some(
+                      (ref) =>
+                        ref === `refs/heads/${input.refName}` ||
+                        (ref.startsWith("refs/remotes/") &&
+                          ref.split("/").slice(3).join("/") === input.refName),
+                    )
+                : result.stdout.trim().length > 0,
+            ),
           );
     }),
     status: Effect.fn("GitWorkflowService.status")(function (input) {

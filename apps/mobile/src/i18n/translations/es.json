@@ -1,4 +1,6 @@
 {
+  "1f0f61f4e8ef1289": "Usa {issue} para el ID enlazado, {title}, {url} o {description}. Deja el campo en blanco para usar la instrucción predeterminada.",
+  "ea4e502f67e823d6": "Instrucción para trabajar en una incidencia",
   "50b334d6f70f8d11": "Audio original",
   "e5b62c3f63ffccc9": "Adjunta la grabación sin transcribirla cuando el modelo admita audio.",
   "a412efdadf33bfca": "Este modelo admite audio. Puedes activar el audio original en los ajustes de voz.",

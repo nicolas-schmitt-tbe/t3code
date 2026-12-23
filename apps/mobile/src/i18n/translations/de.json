@@ -1,4 +1,6 @@
 {
+  "1f0f61f4e8ef1289": "Verwende {issue} für die verlinkte Issue-ID, {title}, {url} oder {description}. Für den Standardprompt leer lassen.",
+  "ea4e502f67e823d6": "Prompt zur Bearbeitung eines Issues",
   "50b334d6f70f8d11": "Originalaudio",
   "e5b62c3f63ffccc9": "Wenn das Modell Audio unterstützt, wird die Aufnahme angehängt statt transkribiert.",
   "a412efdadf33bfca": "Dieses Modell unterstützt Audio. Du kannst Originalaudio in den Spracheinstellungen aktivieren.",

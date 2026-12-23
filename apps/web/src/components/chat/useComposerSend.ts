@@ -1,6 +1,9 @@
 import * as Equal from "effect/Equal";
 import { type M, useMessages, msg } from "gt-react";
-import type { DraftLinkedIssue } from "@t3tools/client-runtime/issue-agent-tasks";
+import {
+  type DraftLinkedIssue,
+  issueWorktreeBranch,
+} from "@t3tools/client-runtime/issue-agent-tasks";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import {
@@ -1713,6 +1716,7 @@ export function useComposerSend(input: ComposerSendInput) {
               ...(prepareWorktree
                 ? {
                     prepareWorktree: {
+                      ...issueWorktreeBranch(draftLinkedIssue),
                       projectCwd: activeProject.workspaceRoot,
                       ...(baseBranchForWorktree === undefined
                         ? plainProjectBaseBranch && { plainProjectBaseBranch }

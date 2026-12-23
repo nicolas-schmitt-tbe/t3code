@@ -25,8 +25,9 @@ import { isNetworkPath, isSameOrInsideProjectPath, isWslSharePath } from "@t3too
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   flattenTemporaryWorktreeBranchName,
+  freeBranchName,
   isTemporaryWorktreeBranch,
-  resolveBranchNameSuffix,
+  nestsUnderAnyBranch,
 } from "@t3tools/shared/git";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
@@ -836,23 +837,6 @@ const make = Effect.gen(function* () {
     existing.startsWith(`${candidate}/`) ||
     candidate.startsWith(`${existing}/`);
 
-  // Loose refs are files, so on a case-insensitive filesystem names differing only in case collide.
-  const nestsUnderAny = (branch: string, names: ReadonlyArray<ReadonlyArray<string>>) => {
-    const key = branch.toLowerCase();
-    return names.some((list) =>
-      list.some((existing) => key.startsWith(`${existing.toLowerCase()}/`)),
-    );
-  };
-
-  const freeBranchName = (branch: string, names: ReadonlyArray<ReadonlyArray<string>>) => {
-    // A branch named like a parent path blocks every suffix beneath it, so flatten to a sibling.
-    const desired = nestsUnderAny(branch, names) ? branch.replaceAll("/", "-") : branch;
-    const base = desired.toLowerCase();
-    const taken = new Set(names.flat().map((name) => name.toLowerCase()));
-    // Keep the requested spelling; only the numbered suffix comes from the lowercase search.
-    return desired + resolveBranchNameSuffix(taken, base).slice(base.length);
-  };
-
   /**
    * Where a repository's branch starts: `baseBranch` when the repository has it, else its
    * default branch. The remote commit of either when starting from origin.
@@ -1342,13 +1326,13 @@ const make = Effect.gen(function* () {
       // A temporary name nests under its prefix, which a repository may hold as a branch.
       const requested =
         isTemporaryWorktreeBranch(input.branch) &&
-        nestsUnderAny(input.branch, [...names, projectNames])
+        nestsUnderAnyBranch(input.branch, [...names, projectNames].flat())
           ? flattenTemporaryWorktreeBranchName(input.branch)
           : input.branch;
       // A name the project folder already has is Git's to refuse, as for a single worktree.
       const branch = projectNames.some((existing) => collides(existing, requested))
         ? requested
-        : freeBranchName(requested, [...names, projectNames]);
+        : freeBranchName(requested, [...names, projectNames].flat());
       const root = yield* allocateRoot(taskPlan, branch);
       // A failed store removal can leave rollback state behind after the directory is gone.
       failedCreations.delete(root);
@@ -2043,9 +2027,7 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         const branch = freeBranchName(
           input.newBranch,
-          (yield* branchNames(cwds)).map((list) =>
-            list.filter((existing) => existing !== input.oldBranch),
-          ),
+          (yield* branchNames(cwds)).flat().filter((existing) => existing !== input.oldBranch),
         );
         const renamed: string[] = [];
         yield* Effect.forEach(

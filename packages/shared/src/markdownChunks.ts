@@ -2151,3 +2151,32 @@ export function findFootnoteRefChunkIndex(
   }
   return null;
 }
+
+/** Source spans for the selectable blocks in one rendered file preview row. */
+export function markdownReviewBlocks(source: string) {
+  const blocks = new Map<string, { startLine: number; endLine: number }[]>();
+  function visit(node: RootContent) {
+    const tag = node.type === "heading" ? `h${node.depth}` : node.type;
+    if (
+      ["paragraph", "listItem", "tableRow", "code", "heading"].includes(node.type) &&
+      node.position
+    ) {
+      const entries = blocks.get(tag) ?? [];
+      entries.push({ startLine: node.position.start.line, endLine: node.position.end.line });
+      blocks.set(tag, entries);
+    }
+    if (
+      node.type === "listItem" ||
+      node.type === "list" ||
+      node.type === "blockquote" ||
+      node.type === "table"
+    ) {
+      for (const child of node.children) {
+        if (node.type === "listItem" && child.type === "paragraph") continue;
+        visit(child);
+      }
+    }
+  }
+  for (const node of flowParser.parse(maskMarkdownFrontmatter(source)).children) visit(node);
+  return blocks;
+}

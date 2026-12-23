@@ -831,6 +831,68 @@ it.live("a chosen thread or task title names the branch without asking a model",
   ),
 );
 
+it.live("Linear worktrees use develop only for the prefix and keep the selected base", () =>
+  withGitRepo("launch-linear-", ({ repo, git }) =>
+    Effect.gen(function* () {
+      const run = (args: string[], cwd = repo) =>
+        git.execute({ operation: "launch-test", cwd, args });
+      yield* run(["branch", "release"]);
+      yield* run(["commit", "--allow-empty", "-m", "later"]);
+      yield* run(["tag", "develop"]);
+      yield* run(["branch", "team/develop"]);
+      const fixture = makeLaunchFixture({ workspaceRoot: repo });
+      yield* Effect.gen(function* () {
+        const launches = yield* ThreadLaunch.ThreadLaunchService;
+        const resolve = launches.resolveClientWorkspaceStrategy({
+          projectId,
+          workspaceStrategy: {
+            type: "worktree",
+            baseRef: "release",
+            linearIssueBranch: "ENG-42/repair-login",
+          },
+        });
+        assert.deepEqual(yield* resolve, {
+          type: "worktree",
+          baseRef: "release",
+          branch: "ENG-42/repair-login",
+        });
+        yield* run(["update-ref", "refs/remotes/upstream/develop", "HEAD"]);
+        const workspace = yield* resolve;
+        assert.deepEqual(workspace, {
+          type: "worktree",
+          baseRef: "release",
+          branch: "feature/ENG-42/repair-login",
+        });
+        yield* run(["update-ref", "-d", "refs/remotes/upstream/develop"]);
+        yield* run(["branch", "develop"]);
+        assert.deepEqual(yield* resolve, workspace);
+        const launched = yield* launches.launch(
+          launchInput({ command: "linear-worktree", message: "Start", workspace }),
+        );
+        const { thread } = yield* preparationSettled(launched.threadId);
+        assert(thread.worktreePath !== null);
+        assert.equal(
+          (yield* run(["branch", "--show-current"], thread.worktreePath)).stdout.trim(),
+          "feature/ENG-42/repair-login",
+        );
+        // Another thread for the same issue cannot reuse the first one's branch.
+        assert.deepEqual(yield* resolve, {
+          ...workspace,
+          branch: "feature/ENG-42/repair-login-2",
+        });
+        yield* run(["branch", "-D", "develop"]);
+        yield* run(["branch", "ENG-42"]);
+        assert.deepEqual(yield* resolve, { ...workspace, branch: "ENG-42-repair-login" });
+        assert.equal(
+          (yield* run(["rev-parse", "HEAD"], thread.worktreePath)).stdout,
+          (yield* run(["rev-parse", "release"])).stdout,
+        );
+        assert.equal((yield* run(["branch", "--show-current"])).stdout.trim(), "main");
+      }).pipe(Effect.provide(fixture.layer));
+    }),
+  ),
+);
+
 it.live("a custom generated branch name that is taken gets a free suffix", () =>
   withGitRepo("launch-custom-taken-", ({ repo, git }) =>
     Effect.gen(function* () {
