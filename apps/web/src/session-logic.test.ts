@@ -411,6 +411,8 @@ describe("V2 session presentation", () => {
           entry("root-start", "root", 0, null),
           entry("api-start", "api", 0, null),
           entry("root-1", "root", 1, 1),
+          { ...entry("moved-start", "moved", 0, null), status: "missing" as const },
+          entry("moved-2", "moved", 2, 2),
         ],
         checkpointScopes: [
           {

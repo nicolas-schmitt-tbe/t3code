@@ -53,6 +53,35 @@ const scopeFor = (
 
 const layerNoTrackedFolders = Layer.merge(NodeServices.layer, workspaceFoldersTestLayer());
 
+it.effect("keeps a separate checkpoint history for each worktree a thread visits", () =>
+  Effect.gen(function* () {
+    const checkpoints = yield* CheckpointService.CheckpointServiceV2;
+    const prepare = (cwd: string, ordinal: number) =>
+      checkpoints.prepareRootRunScope({
+        threadId: ThreadId.make("moving"),
+        runId: RunId.make(`run:${ordinal}`),
+        rootNodeId: NodeId.make(`node:${ordinal}`),
+        providerThreadId: ProviderThreadId.make("provider"),
+        cwd,
+        createdAt: NOW,
+      });
+    const first = yield* prepare("/repo/a", 1);
+    const second = yield* prepare("/repo/b", 2);
+    const back = yield* prepare("/repo/a", 3);
+    assert.notStrictEqual(first.id, second.id);
+    assert.strictEqual(first.id, back.id);
+  }).pipe(
+    Effect.provide(
+      CheckpointService.layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(IdAllocator.layer, layerNoTrackedFolders, checkpointStoreTestLayer({})),
+        ),
+        Layer.provideMerge(NodeCrypto.layer),
+      ),
+    ),
+  ),
+);
+
 it.effect(
   "skips unsupported baseline and turn checkpoints without swallowing capture failures",
   () =>

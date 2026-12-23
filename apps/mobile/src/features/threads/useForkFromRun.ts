@@ -1,6 +1,12 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
-import { type EnvironmentId, type RunId, ThreadId } from "@t3tools/contracts";
+import { readEnvironmentScope } from "../../state/session";
+import {
+  AuthSourceControlWriteScope,
+  type EnvironmentId,
+  type RunId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Haptics from "expo-haptics";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
@@ -17,7 +23,19 @@ export function useForkFromRun(environmentId: EnvironmentId, sourceTitle: string
   const forkFromRun = useAtomCommand(threadEnvironment.forkFromRun, "fork from response");
   const selectDetail = useSelectWorkspaceDetail();
   const [busy, setBusy] = useState(false);
-  const fork = ({ sourceThreadId, runId }: { sourceThreadId: ThreadId; runId: RunId }) => {
+  const fork = (input: { sourceThreadId: ThreadId; runId: RunId }) => {
+    if (busy) return;
+    if (!readEnvironmentScope(environmentId, AuthSourceControlWriteScope))
+      return start(input, false);
+    void Dialog.choose(gt`Fork from this response`, [
+      { text: gt`Current checkout`, onPress: () => start(input, false) },
+      { text: gt`New worktree`, onPress: () => start(input, true) },
+    ]);
+  };
+  const start = (
+    { sourceThreadId, runId }: { sourceThreadId: ThreadId; runId: RunId },
+    newWorktree: boolean,
+  ) => {
     if (busy) return;
     const targetThreadId = ThreadId.make(uuidv4());
     const stillOnSourcePage = watchShownPage();
@@ -26,6 +44,7 @@ export function useForkFromRun(environmentId: EnvironmentId, sourceTitle: string
     void forkFromRun({
       environmentId,
       input: {
+        newWorktree,
         sourceThreadId,
         targetThreadId,
         runId,

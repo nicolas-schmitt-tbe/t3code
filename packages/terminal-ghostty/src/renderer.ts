@@ -1,3 +1,4 @@
+import { drawCellGraphic, isCellGraphic } from "./cellGraphics";
 import {
   GHOSTTY_CELL_WIDE,
   ghosttyColorsEqual,
@@ -89,10 +90,46 @@ export function cssColor(color: GhosttyColor): string {
   return `rgb(${color.r}, ${color.g}, ${color.b})`;
 }
 
+const linear = Array.from({ length: 256 }, (_, value) => {
+  const channel = value / 255;
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+});
+
+function luminance({ r, g, b }: GhosttyColor) {
+  return 0.2126 * linear[r]! + 0.7152 * linear[g]! + 0.0722 * linear[b]!;
+}
+
+const contrastColors = new Map<number, string>();
+function textColor({ foreground, background, faint }: GhosttyCell) {
+  // Preserve deliberately dimmed text and matching foreground/background swatches.
+  if (faint || ghosttyColorsEqual(foreground, background)) return cssColor(foreground);
+  const rgb = ({ r, g, b }: GhosttyColor) => r * 65536 + g * 256 + b;
+  const key = rgb(background) * 0x1000000 + rgb(foreground);
+  const cached = contrastColors.get(key);
+  if (cached) return cached;
+  const bg = luminance(background) + 0.05;
+  const fg = luminance(foreground) + 0.05;
+  let color = foreground;
+  if (Math.max(bg, fg) < 4.5 * Math.min(bg, fg)) {
+    const darken = fg < bg ? bg >= 4.5 * 0.05 : bg * 4.5 > 1.05;
+    const step = (value: number) =>
+      darken ? Math.floor(value * 0.9) : Math.ceil(value + (255 - value) * 0.1);
+    do {
+      color = { r: step(color.r), g: step(color.g), b: step(color.b) };
+    } while (darken ? (luminance(color) + 0.05) * 4.5 > bg : luminance(color) + 0.05 < bg * 4.5);
+  }
+  const value = cssColor(color);
+  if (contrastColors.size >= 1024) contrastColors.clear();
+  contrastColors.set(key, value);
+  return value;
+}
+
 function sameTextStyle(left: GhosttyCell, right: GhosttyCell): boolean {
   // Selection only tints the background; splitting text runs shifts glyph spacing when advances differ from cell width.
   return (
     ghosttyColorsEqual(left.foreground, right.foreground) &&
+    ghosttyColorsEqual(left.background, right.background) &&
+    left.faint === right.faint &&
     left.bold === right.bold &&
     left.italic === right.italic &&
     left.invisible === right.invisible
@@ -258,7 +295,13 @@ function ghosttyTextRunEnd(
       end += 1;
       continue;
     }
-    if (next.text.length === 0 || POWERLINE_SHAPES.has(next.text) || !sameStyle(next)) break;
+    if (
+      next.text.length === 0 ||
+      isCellGraphic(next.text) ||
+      POWERLINE_SHAPES.has(next.text) ||
+      !sameStyle(next)
+    )
+      break;
     end += 1;
   }
   return end;
@@ -345,10 +388,14 @@ export function measureGhosttyCell(
   const descent = verticalMeasurement.actualBoundingBoxDescent;
   const glyphHeight = ascent + descent;
   const height = Math.max(1, Math.round(fontSize * 1.35), Math.ceil(glyphHeight));
+  // Center the font's line box so descenders in the sample don't push the prompt upward.
+  const lineAscent = verticalMeasurement.fontBoundingBoxAscent ?? ascent;
+  const lineDescent = verticalMeasurement.fontBoundingBoxDescent ?? descent;
+  const baseline = Math.floor((height + lineAscent - lineDescent) / 2);
   return {
     width: Math.max(1, widthMeasurement.width),
     height,
-    baseline: Math.round((height - glyphHeight) / 2 + ascent),
+    baseline: Math.max(Math.ceil(ascent), Math.min(baseline, Math.floor(height - descent))),
   };
 }
 
@@ -403,6 +450,8 @@ export function renderGhosttySnapshot(options: {
   // Rows start on whole device pixels and clear the full canvas width, so repainting
   // a row replaces every pixel the last frame drew in it, including a cursor's edges.
   const transform = context.getTransform();
+  const columnLeft = (column: number) =>
+    Math.round((padding + column * metrics.width) * transform.a) / transform.a;
   const rowTop = (row: number) =>
     Math.round((originY + row * metrics.height) * transform.d) / transform.d;
   const rowWidth = context.canvas.width / transform.a;
@@ -456,8 +505,8 @@ export function renderGhosttySnapshot(options: {
         backgroundEnd += 1;
       }
       if (first.selected || !ghosttyColorsEqual(first.background, snapshot.background)) {
-        const left = padding + backgroundStart * metrics.width;
-        const width = (backgroundEnd - backgroundStart) * metrics.width;
+        const left = columnLeft(backgroundStart);
+        const width = columnLeft(backgroundEnd) - left;
         if (!ghosttyColorsEqual(first.background, snapshot.background)) {
           context.fillStyle = cssColor(first.background);
           context.fillRect(left, top, width, height);
@@ -475,6 +524,21 @@ export function renderGhosttySnapshot(options: {
       const first = row.cells[runStart];
       if (!first) break;
       if (first.text.length === 0) {
+        runStart += 1;
+        continue;
+      }
+      if (isCellGraphic(first.text)) {
+        if (!first.invisible) {
+          context.fillStyle = cssColor(first.foreground);
+          drawCellGraphic(
+            context,
+            first.text,
+            padding + runStart * metrics.width,
+            top,
+            metrics.width,
+            height,
+          );
+        }
         runStart += 1;
         continue;
       }
@@ -508,7 +572,7 @@ export function renderGhosttySnapshot(options: {
         );
         context.clip();
         context.font = fontForCell(first, fontSize, fontFamily);
-        context.fillStyle = cssColor(first.foreground);
+        context.fillStyle = textColor(first);
         fillGhosttyRunText(
           context,
           row.cells,
@@ -550,7 +614,7 @@ export function renderGhosttySnapshot(options: {
         context.fillStyle = cssColor(cell.underlineColor);
         fillCellDecorations(context, NO_LINES, true, left, top, metrics.width, metrics);
       }
-      context.fillStyle = cssColor(cell.foreground);
+      context.fillStyle = textColor(cell);
       fillCellDecorations(
         context,
         cell,
@@ -580,12 +644,20 @@ export function renderGhosttySnapshot(options: {
       context.fillRect(left, top + height - 2, width, 2);
     } else {
       const cell = cells[snapshot.cursorX];
-      context.fillRect(left, top, width, height);
+      const cursorLeft = columnLeft(snapshot.cursorX);
+      context.fillRect(
+        cursorLeft,
+        top,
+        columnLeft(snapshot.cursorX + (wide ? 2 : 1)) - cursorLeft,
+        height,
+      );
       context.fillStyle = cssColor(snapshot.background);
       if (cell?.text && !cell.invisible) {
         const powerlineShape = POWERLINE_SHAPES.get(cell.text);
         const box = BOX_GLYPHS.get(cell.text);
-        if (box) {
+        if (isCellGraphic(cell.text)) {
+          drawCellGraphic(context, cell.text, left, top, width, height);
+        } else if (box) {
           drawBoxGlyph(context, box, left, top, metrics.width, height, metrics.height, transform);
         } else if (powerlineShape) {
           drawPowerlineShape(

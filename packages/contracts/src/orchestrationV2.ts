@@ -1267,6 +1267,8 @@ export const OrchestrationV2ProviderSession = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   status: Schema.Literals(["starting", "ready", "running", "waiting", "stopped", "error"]),
   cwd: TrimmedNonEmptyString,
+  // The thread checkout a native move started from; set only after the provider moved itself.
+  cwdChangeSource: Schema.optional(TrimmedNonEmptyString),
   model: Schema.NullOr(TrimmedNonEmptyString),
   capabilities: OrchestrationV2ProviderCapabilities,
   extensionStatuses: Schema.optional(
@@ -4068,7 +4070,14 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     sourceThreadId: ThreadId,
     targetThreadId: ThreadId,
-    sourcePoint: OrchestrationV2ThreadForkSourcePoint,
+    // A server too old for isolated forks must reject the request instead of sharing the checkout.
+    sourcePoint: Schema.Union([
+      OrchestrationV2ThreadForkSourcePoint,
+      Schema.Struct({
+        type: Schema.Literal("worktree"),
+        from: OrchestrationV2ThreadForkSourcePoint,
+      }),
+    ]),
     title: Schema.optional(TrimmedNonEmptyString),
     sideChat: Schema.optional(Schema.Boolean),
     createdAt: Schema.optional(Schema.DateTimeUtc),

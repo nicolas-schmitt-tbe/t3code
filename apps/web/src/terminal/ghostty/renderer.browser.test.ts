@@ -82,3 +82,65 @@ describe.each([1.25, 2.2])("renderGhosttySnapshot at a %sx device pixel ratio", 
     expect(pixelsOffBackground(context)).toBe(0);
   });
 });
+
+function renderLine(context: CanvasRenderingContext2D, cells: GhosttyCell[], cursorX = -1) {
+  renderGhosttySnapshot({
+    ...layout,
+    context,
+    forceFull: true,
+    cursorOn: true,
+    snapshot: {
+      cols: cells.length,
+      rows: 1,
+      foreground: blank.foreground,
+      background,
+      cursor: blank.foreground,
+      cursorX,
+      cursorY: 0,
+      cursorVisible: cursorX >= 0,
+      cursorBlinking: false,
+      cursorStyle: 1,
+      dirtyRows: new Set(),
+      rowData: [
+        {
+          cells,
+          text: cells.map((cell) => cell.text).join(""),
+          isWrapContinuation: false,
+          wrapsToNext: false,
+        },
+      ],
+    },
+  });
+}
+
+it.each([1, 1.25, 2, 2.2])("fills shade cells with pixel-aligned patterns at %sx", (scale) => {
+  const context = scaledContext(scale);
+  const cells = Array.from("░▒▓█", (text) => ({ ...blank, text }));
+  for (const cursor of [-1, 1]) {
+    renderLine(context, cells, cursor);
+    const edge = (column: number) =>
+      Math.round((layout.padding + column * layout.metrics.width) * scale);
+    const y = Math.round(layout.originY * scale);
+    const h = Math.round((layout.originY + layout.metrics.height) * scale) - y;
+    for (let i = 0; i < 4; i++) {
+      const data = context.getImageData(edge(i), y, edge(i + 1) - edge(i), h).data;
+      const red = data.filter((_, index) => index % 4 === 0);
+      expect(red.every((value) => value === 0 || value === 255)).toBe(true);
+      expect(
+        Math.abs(red.filter((value) => value === 0).length / red.length - (i + 1) / 4),
+      ).toBeLessThan(0.05);
+    }
+  }
+});
+
+it("corrects low-contrast prompt text without recoloring adjacent graphics", () => {
+  const context = scaledContext(2);
+  const colors = { foreground: { r: 227, g: 229, b: 229 }, background: { r: 118, g: 159, b: 240 } };
+  renderLine(
+    context,
+    Array.from("M█", (text) => ({ ...blank, text, ...colors })),
+  );
+  const pixels = context.getImageData(8, 8, 15, 34).data;
+  expect(Math.min(...pixels.filter((_, i) => i % 4 === 0))).toBeLessThan(60);
+  expect([...context.getImageData(30, 20, 1, 1).data]).toEqual([227, 229, 229, 255]);
+});

@@ -2,6 +2,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
+  CheckpointScopeId,
   CommandId,
   EventId,
   MessageId,
@@ -506,6 +507,35 @@ it.live("rewinds the project folder and every repository a discarded turn change
         shop: [],
         api: ["a.txt"],
       });
+    }),
+  ),
+);
+
+it.live("rewinds repositories whose checkpoints predate scope ids that name the checkout", () =>
+  withThread({ projectIsRepository: true }, (thread) =>
+    Effect.gen(function* () {
+      const { path, folders, write, read } = thread;
+      const file = path.join(folders.api, "a.txt");
+      yield* thread.turn(1, write(file, "1"));
+      yield* thread.turn(2, write(file, "2"));
+      const { checkpoints, checkpointScopes } = yield* thread.records;
+      const api = checkpointScopes.find((scope) => scope.label === "api")!;
+      const legacyId = CheckpointScopeId.make("checkpoint-scope:legacy-api");
+      yield* thread.apply({
+        type: "checkpoint-scope.created",
+        payload: { ...api, id: legacyId },
+      });
+      for (const checkpoint of checkpoints.filter(({ scopeId }) => scopeId === api.id)) {
+        yield* thread.apply({
+          type: "checkpoint.captured",
+          nodeId: checkpoint.nodeId,
+          payload: { ...checkpoint, scopeId: legacyId },
+        });
+      }
+
+      yield* thread.rewind(1);
+
+      assert.equal(yield* read(file), "1");
     }),
   ),
 );

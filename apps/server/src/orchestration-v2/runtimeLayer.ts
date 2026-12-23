@@ -250,7 +250,7 @@ const layerOrchestratorProvided = Orchestrator.layer.pipe(
       layerProviderSessionManagerProvided,
       ProviderSwitchService.layer,
       layerRunExecutionServiceProvided,
-      ThreadForkService.layer,
+      ThreadForkService.layerWithWorktrees.pipe(Layer.provide(GitVcsDriver.layer)),
     ),
   ),
 );
@@ -451,7 +451,11 @@ export const layerScheduledTask = layerScheduledTaskProvided.pipe(Layer.provide(
 
 export const layerProduction = Layer.mergeAll(
   layerCommandReceiptStoreProvided,
-  WorktreeBranchSync.layer.pipe(Layer.provide(layerThreadManagementProvided)),
+  WorktreeBranchSync.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(layerThreadManagementProvided, layerProjectService, EffectOutbox.layer),
+    ),
+  ),
   layerCore,
   layerManagedProjectFoldersProvided,
   layerThreadLaunchProvided,

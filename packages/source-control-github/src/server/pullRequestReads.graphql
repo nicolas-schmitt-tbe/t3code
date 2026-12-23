@@ -62,6 +62,7 @@ fragment RepositoryMergeMethods on Repository {
 fragment PullRequestLinearHistory on Ref {
   refUpdateRule {
     requiresLinearHistory
+    requiredStatusCheckContexts
   }
 }
 
@@ -253,6 +254,11 @@ fragment PullRequestMergeRules on RepositoryRuleConnection {
   nodes {
     type
     parameters {
+      ... on RequiredStatusChecksParameters {
+        requiredStatusChecks {
+          context
+        }
+      }
       ... on PullRequestParameters {
         allowedMergeMethods
       }

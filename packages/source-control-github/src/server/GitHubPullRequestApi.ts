@@ -1943,7 +1943,7 @@ export const make = Effect.gen(function* () {
         const all = yield* readAllCheckContexts(input, toPullRequestCheckContextsPage(result)!);
         core = {
           ...core,
-          ...pullRequestChecksFromContexts(all.contexts),
+          ...pullRequestChecksFromContexts(all.contexts, core.requiredCheckNames),
           checksTruncated: all.truncated,
         };
       }

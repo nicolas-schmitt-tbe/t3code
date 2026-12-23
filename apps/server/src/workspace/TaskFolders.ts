@@ -1889,6 +1889,39 @@ const make = Effect.gen(function* () {
     );
   });
 
+  /** Uncommitted files of each checkout, leaving out the checkouts nested inside another. */
+  const uncommittedFiles = Effect.fnUntraced(function* (taskFolder: TaskFolder) {
+    const checkouts = [
+      ...taskFolder.repositories.map((repository) => repository.worktreePath),
+      ...(taskFolder.projectIsWorktree ? [taskFolder.projectPath] : []),
+    ];
+    const files = yield* Effect.forEach(
+      checkouts,
+      Effect.fnUntraced(function* (cwd) {
+        if (!(yield* exists(cwd))) return [];
+        const status = yield* gitDriver.execute({
+          operation: "TaskFolders.uncommittedFiles",
+          cwd,
+          args: ["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"],
+        });
+        return status.stdout.split("\0").flatMap((entry) => {
+          const file = path.resolve(cwd, entry.slice(3));
+          return entry === "" ||
+            checkouts.some(
+              (checkout) =>
+                isWithinRoot(path, file, checkout) &&
+                checkout !== cwd &&
+                isWithinRoot(path, checkout, cwd),
+            )
+            ? []
+            : [path.relative(taskFolder.root, file)];
+        });
+      }),
+      { concurrency: REPOSITORY_CONCURRENCY },
+    );
+    return files.flat();
+  });
+
   const removeWorktreeLocked = Effect.fnUntraced(function* (
     input: Parameters<TaskFolders["Service"]["removeWorktree"]>[0],
     target: string,
@@ -1935,6 +1968,15 @@ const make = Effect.gen(function* () {
     if (taskFolder === null) {
       yield* checkUnused;
       return yield* git.removeWorktree({ cwd: input.cwd, path: input.path, force: input.force });
+    }
+    // Checked across every checkout first: teardown and removal go one at a time.
+    const uncommitted = input.force ? [] : yield* uncommittedFiles(taskFolder);
+    if (uncommitted.length > 0) {
+      const listed = uncommitted.slice(0, 10).join(", ");
+      return yield* new TaskFolderError({
+        operation: "remove",
+        detail: `Uncommitted changes in ${listed}${uncommitted.length > 10 ? `, and ${uncommitted.length - 10} more` : ""}.`,
+      });
     }
     const { kept } = yield* removeLocked(taskFolder, {
       checkUnused,

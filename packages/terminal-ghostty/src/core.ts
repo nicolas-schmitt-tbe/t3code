@@ -145,6 +145,7 @@ export interface GhosttyCell {
   readonly wide: number;
   readonly foreground: GhosttyColor;
   readonly background: GhosttyColor;
+  readonly faint?: boolean;
   readonly bold: boolean;
   readonly italic: boolean;
   readonly invisible: boolean;
@@ -1587,6 +1588,7 @@ export class GhosttyTerminalCore {
       wide,
       foreground,
       background,
+      ...((flags & STYLE_FLAG.faint) !== 0 && { faint: true }),
       bold: (flags & STYLE_FLAG.bold) !== 0,
       italic: (flags & STYLE_FLAG.italic) !== 0,
       invisible: (flags & STYLE_FLAG.invisible) !== 0,

@@ -79,7 +79,7 @@ describe("focusTerminal", () => {
     unregisterSecond();
   });
 
-  it("entering a thread with its drawer open focuses the active drawer terminal", () => {
+  it("entering a thread never sends typing to an open drawer", () => {
     const ref = threadRef("entered");
     useTerminalUiStateStore.getState().ensureTerminal(ref, "a", { open: true, active: true });
     const focus = vi.fn(() => true);
@@ -87,7 +87,7 @@ describe("focusTerminal", () => {
 
     const leave = enterThread(ref);
 
-    expect(focus).toHaveBeenCalledTimes(1);
+    expect(focus).not.toHaveBeenCalled();
     leave();
     unregister();
   });

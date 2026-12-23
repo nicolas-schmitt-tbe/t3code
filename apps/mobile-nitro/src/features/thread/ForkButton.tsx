@@ -4,6 +4,7 @@ import { isAtomCommandInterrupted, runAtomCommand } from "@t3tools/client-runtim
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   type OrchestrationV2ProjectedTurnItem,
+  AuthSourceControlWriteScope,
   type ScopedThreadRef,
   type RunId,
   ThreadId,
@@ -25,7 +26,8 @@ import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { impactHaptic, showAlert } from "../../ui/uikit.ts";
+import { readEnvironmentScope } from "../../state/server.ts";
+import { chooseOption, impactHaptic, showAlert } from "../../ui/uikit.ts";
 
 const SHELL_WAIT_MS = 2_000;
 
@@ -127,6 +129,13 @@ export function useForkFromRun(threadRef: ScopedThreadRef) {
   const fork = async ({ sourceThreadId, runId }: { sourceThreadId: ThreadId; runId: RunId }) => {
     if (busy) return;
     const { environmentId } = threadRef;
+    const checkout = readEnvironmentScope(environmentId, AuthSourceControlWriteScope)
+      ? await chooseOption(mNow(msg("Fork from this response")), [
+          { title: mNow(msg("Current checkout")), selected: false },
+          { title: mNow(msg("New worktree")), selected: false },
+        ])
+      : 0;
+    if (checkout < 0) return;
     const targetThreadId = ThreadId.make(randomUUID());
     const sourceTitle =
       appAtomRegistry.get(environmentThreadShells.threadShellAtom(threadRef))?.title ??
@@ -137,6 +146,7 @@ export function useForkFromRun(threadRef: ScopedThreadRef) {
     const result = await runAtomCommand(appAtomRegistry, threadEnvironment.forkFromRun, {
       environmentId,
       input: {
+        newWorktree: checkout === 1,
         sourceThreadId,
         targetThreadId,
         runId,

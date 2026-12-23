@@ -103,6 +103,11 @@ import { resolveAutoSettlementAt } from "./ThreadSettlementService.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import { layerNoTaskFolders } from "../../testkit/ProviderTurnStartFixtures.ts";
+import { makeRun, runEvent } from "../../testkit/PersistenceFixtures.ts";
+import {
+  layerThreadWorktreeRestore,
+  ThreadWorktreeRestore,
+} from "../workspace/restoreMissingWorktree.ts";
 import * as RuntimeLayer from "./runtimeLayer.ts";
 import { shellStreamItemFromThreadShell } from "./ShellStream.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
@@ -423,6 +428,32 @@ const layerTest = Layer.mergeAll(
   Layer.provideMerge(ServerSettings.layerTest()),
   Layer.provide(layerTestProviderInstanceRegistry),
   Layer.provide(layerPlatformTest),
+);
+
+const layerForkWorktreeTest = Layer.mergeAll(
+  RuntimeLayer.layer,
+  RuntimeLayer.layerEventSink,
+  ProjectStore.layer,
+  layerThreadWorktreeRestore,
+).pipe(
+  Layer.provide(
+    Layer.effect(
+      TaskFolders.TaskFolders,
+      Effect.map(TaskFolders.TaskFolders, (real) =>
+        TaskFolders.TaskFolders.of({ ...real, plan: () => Effect.succeed(null) }),
+      ),
+    ).pipe(Layer.provide(layerGitWorkflowTest)),
+  ),
+  Layer.provide(layerGitWorkflowTest),
+  Layer.provide(layerProjectServiceTest),
+  Layer.provide(McpSessionRegistryTestkit.layer),
+  Layer.provide(McpProviderSessions.layer),
+  Layer.provide(SqlitePersistence.layerMemory),
+  Layer.provide(layerCheckpointStoreTest),
+  Layer.provide(layerServerConfig),
+  Layer.provide(ServerSettings.layerTest()),
+  Layer.provide(layerTestProviderInstanceRegistry),
+  Layer.provideMerge(layerPlatformTest),
 );
 
 const layerLegacyImportTest = Layer.merge(RuntimeLayer.layer, layerProjectionReplayTest).pipe(
@@ -5079,6 +5110,87 @@ it.layer(layerSharedApplicationDataPlaneTest)("run output after a stop", (it) =>
       yield* send("fresh", undefined, true);
       yield* refused("fresh");
     }),
+  );
+});
+
+it.layer(layerForkWorktreeTest)("forking into a new worktree", (it) => {
+  it.effect("keeps one worktree for a repeated command, places it by project and owes setup", () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const processRunner = yield* ProcessRunner.ProcessRunner;
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const worktrees = yield* ThreadWorktreeRestore;
+      const root = yield* fileSystem.realPath(
+        yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-fork-worktree-" }),
+      );
+      const git = (...args: ReadonlyArray<string>) =>
+        processRunner
+          .run({
+            command: "git",
+            args: ["-C", root, "-c", "user.email=t@t", "-c", "user.name=t", ...args],
+          })
+          .pipe(Effect.map(({ stdout }) => stdout.trim()));
+      yield* git("init", "-b", "main");
+      yield* git("commit", "--allow-empty", "-m", "init");
+      const projectId = ProjectId.make("fork-worktree-project");
+      yield* seedProject({
+        projectId,
+        title: "Fork",
+        workspaceRoot: root,
+        defaultModelSelection: null,
+        createdAt: "2026-06-21T00:00:00.000Z",
+      });
+      const now = yield* DateTime.now;
+      const sourceThreadId = ThreadId.make("fork-worktree-source");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("fork-worktree-create"),
+        threadId: sourceThreadId,
+        projectId,
+        title: "Source",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: "main",
+        worktreePath: null,
+      });
+      const fork = Effect.fn(function* (source: ThreadId, name: string) {
+        const run = makeRun(source, RunId.make(`${source}-run`), now);
+        yield* eventSink.write({ events: [runEvent(`${source}-run`, "run.created", run)] });
+        const command = {
+          type: "thread.fork",
+          commandId: CommandId.make(name),
+          sourceThreadId: source,
+          targetThreadId: ThreadId.make(name),
+          sourcePoint: { type: "worktree", from: { type: "run", runId: run.id } },
+          createdBy: "user",
+          creationSource: "web",
+        } as const;
+        // A retry that overlaps the first attempt makes a worktree of its own.
+        yield* Effect.all([orchestrator.dispatch(command), orchestrator.dispatch(command)], {
+          concurrency: 2,
+        });
+        return (yield* orchestrator.getThreadProjection(command.targetThreadId)).thread;
+      });
+      const listed = git("worktree", "list", "--porcelain").pipe(
+        Effect.map((out) => out.split("\n").filter((line) => line.startsWith("worktree "))),
+      );
+
+      const first = yield* fork(sourceThreadId, "fork-worktree-first");
+      assert.isTrue(yield* fileSystem.exists(first.worktreePath!));
+      assert.lengthOf(yield* listed, 2);
+      assert.lengthOf((yield* git("branch", "--format=%(refname)")).split("\n"), 2);
+      assert.isDefined(yield* worktrees.pendingSetup(first));
+
+      const second = yield* fork(first.id, "fork-worktree-second");
+      assert.notEqual(second.worktreePath, first.worktreePath);
+      assert.equal(path.dirname(second.worktreePath!), path.dirname(first.worktreePath!));
+      assert.lengthOf(yield* listed, 3);
+    }).pipe(Effect.scoped, Effect.provide(ProcessRunner.layer)),
   );
 });
 

@@ -15,6 +15,7 @@ import {
   SecretStorePastedInput,
   AuthSettingsWriteScope,
   AuthProvidersManageScope,
+  AuthSourceControlWriteScope,
   AuthEnvironmentMaintainScope,
   AuthFilesystemReadScope,
   AuthFilesystemWriteScope,
@@ -341,6 +342,12 @@ const requiredScopesForRpcCall = (
   method: string,
   payload: unknown,
 ): ReadonlyArray<AuthEnvironmentScope> => {
+  if (method === ORCHESTRATION_V2_WS_METHODS.dispatchCommand) {
+    const command = payload as OrchestrationV2Command;
+    if (command.type === "thread.fork" && command.sourcePoint.type === "worktree") {
+      return [AuthOrchestrationOperateScope, AuthSourceControlWriteScope];
+    }
+  }
   if (method === WS_METHODS.serverRetryResourceTelemetry) {
     return [AuthEnvironmentMaintainScope, AuthDiagnosticsReadScope];
   }

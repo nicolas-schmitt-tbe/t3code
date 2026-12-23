@@ -186,6 +186,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
   const onConfirmRevertStable = useStableCallback(onConfirmRevert);
 
   const onForkFromRun = async (input: {
+    readonly newWorktree?: boolean;
     readonly sourceThreadId: ThreadId;
     readonly runId: RunId;
   }) => {
@@ -196,6 +197,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     const result = await forkThreadFromRun({
       environmentId,
       input: {
+        ...(input.newWorktree ? { newWorktree: true } : {}),
         sourceThreadId: input.sourceThreadId,
         targetThreadId,
         runId: input.runId,

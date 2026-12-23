@@ -402,22 +402,30 @@ export const layer: Layer.Layer<
       const repositories = readable;
       const recorded =
         repositories.length === 0
-          ? []
-          : (yield* projections.getCheckpointContext(input.threadId)).checkpoints;
+          ? { checkpoints: [], checkpointScopes: [] }
+          : yield* projections.getCheckpointContext(input.threadId);
+      // Scopes recorded before their ids named the checkout still hold that checkout's snapshots.
+      const recordedFor = (repository: (typeof repositories)[number]) => {
+        const scopeIds = new Set([
+          repository.id,
+          ...recorded.checkpointScopes.flatMap((candidate) =>
+            typeof candidate.repositoryPath === "string" && candidate.cwd === repository.cwd
+              ? [candidate.id]
+              : [],
+          ),
+        ]);
+        return recorded.checkpoints.filter((candidate) => scopeIds.has(candidate.scopeId));
+      };
       const repositoryTargets = repositories.flatMap((repository) => {
-        const target = repositoryRewindCheckpoint(
-          recorded.filter((candidate) => candidate.scopeId === repository.id),
-          targetOrdinal,
-        );
+        const target = repositoryRewindCheckpoint(recordedFor(repository), targetOrdinal);
         return target === null ? [] : [{ scope: repository, checkpoint: target }];
       });
       // Changed by a discarded run, with no snapshot of how it was before: left as it is.
       const unrestorable = repositories.filter(
         (repository) =>
           !repositoryTargets.some((target) => target.scope.id === repository.id) &&
-          recorded.some(
+          recordedFor(repository).some(
             (candidate) =>
-              candidate.scopeId === repository.id &&
               candidate.ordinalWithinScope > targetOrdinal &&
               candidate.status !== "stale" &&
               (candidate.status === "ready" || candidate.runId !== null),
@@ -663,18 +671,29 @@ export const layer: Layer.Layer<
       // After the rewind commits: these wait on the folder's lock, which a turn-end capture can
       // hold until its Git timeout. Still before this effect ends, so the next turn's baseline
       // is taken after them.
-      const staleScopeCheckpoints = committed.staleCheckpoints.filter(
-        (stale) => stale.scopeId === scope.id && stale.status !== "missing",
-      );
-      if (staleScopeCheckpoints.length > 0) {
-        yield* checkpoints.deleteStaleRefs({ scope, checkpoints: staleScopeCheckpoints }).pipe(
-          Effect.catch((cause) =>
-            Effect.logWarning("Edit from here kept stale checkpoint refs", {
-              threadId: input.threadId,
-              cause,
-            }),
-          ),
-        );
+      const staleRefs = committed.staleCheckpoints.filter((stale) => stale.status !== "missing");
+      // The thread may have run in several checkouts, each with a root scope of its own.
+      const staleRootScopes = staleRefs.some((stale) => stale.scopeId !== scope.id)
+        ? yield* projections.getCheckpointContext(input.threadId).pipe(
+            Effect.map(({ checkpointScopes }) =>
+              checkpointScopes.filter((candidate) => candidate.kind === "root_run"),
+            ),
+            Effect.orElseSucceed(() => [scope]),
+          )
+        : [scope];
+      for (const staleScope of staleRootScopes) {
+        const staleCheckpoints = staleRefs.filter((stale) => stale.scopeId === staleScope.id);
+        if (staleCheckpoints.length === 0) continue;
+        yield* checkpoints
+          .deleteStaleRefs({ scope: staleScope, checkpoints: staleCheckpoints })
+          .pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Edit from here kept stale checkpoint refs", {
+                threadId: input.threadId,
+                cause,
+              }),
+            ),
+          );
       }
       yield* checkpoints.discardRepositorySnapshots({
         rootScope: scope,

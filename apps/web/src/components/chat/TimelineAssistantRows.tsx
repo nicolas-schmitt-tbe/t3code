@@ -6,7 +6,10 @@ import {
   readAloudHighlightRoot,
 } from "../../speech/readAloudHighlight";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
-import { MessageId, type TurnItemId } from "@t3tools/contracts";
+import { toastManager } from "../ui/toast";
+import { readLocalApi } from "../../localApi";
+import { readEnvironmentScope } from "../../state/session";
+import { AuthSourceControlWriteScope, MessageId, type TurnItemId } from "@t3tools/contracts";
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import {
   agentDelegateWorktrees,
@@ -217,11 +220,31 @@ function AssistantForkButton({
           size="xs"
           variant="ghost"
           disabled={busy}
-          onClick={() => {
+          onClick={async (event) => {
             setBusy(true);
-            void onForkFromRun({ sourceThreadId: projectedItem.sourceThreadId, runId }).finally(
-              () => setBusy(false),
-            );
+            try {
+              const api = readLocalApi();
+              const checkout =
+                api &&
+                readEnvironmentScope(ctx.activeThreadEnvironmentId, AuthSourceControlWriteScope)
+                  ? await api.contextMenu.show(
+                      [
+                        { id: "shared", label: gt`Current checkout` },
+                        { id: "worktree", label: gt`New worktree` },
+                      ] as const,
+                      { x: event.clientX, y: event.clientY },
+                    )
+                  : "shared";
+              if (checkout)
+                await onForkFromRun({
+                  sourceThreadId: projectedItem.sourceThreadId,
+                  runId,
+                  ...(checkout === "worktree" ? { newWorktree: true } : {}),
+                });
+            } catch {
+              toastManager.add({ type: "error", title: gt`Failed to fork this response.` });
+            }
+            setBusy(false);
           }}
           aria-label={gt`Fork from this response`}
         />
