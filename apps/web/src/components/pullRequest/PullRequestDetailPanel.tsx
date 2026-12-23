@@ -1753,6 +1753,11 @@ export function PullRequestDetailPanel({
   // would re-render that whole tree. They are only called from events.
   const settleRevealStable = useStableCallback(settleReveal);
   const startFixFindingStable = useStableCallback(startFixFinding);
+  const addCommentLink = useStableCallback((url: string) => {
+    if (attachTarget === null) return;
+    writeHandoffToComposer(attachTarget, { prompt: url });
+    toastManager.add({ type: "success", title: resolve(msg("Added to the composer")) });
+  });
   const addCommentToChatStable = useStableCallback(addCommentToChat);
   const refreshFromHostStable = useStableCallback(refreshFromHost);
   const quoteReplyStable = useStableCallback((text: string) => setQuoteRequest({ text }));
@@ -2443,7 +2448,9 @@ export function PullRequestDetailPanel({
                   fixFindingLabel={handoffLabels.fixFinding}
                   fixCheckLabel={handoffLabels.fixCheck}
                   {...(canFixFindings ? { onFixFinding: startFixFindingStable } : {})}
-                  {...(attachTarget === null ? {} : { onAddToChat: addCommentToChatStable })}
+                  {...(attachTarget === null
+                    ? {}
+                    : { onAddToChat: addCommentToChatStable, onAddCommentLink: addCommentLink })}
                   {...(detail.capabilities.comment && detail.viewerPermissions.comment
                     ? { onQuoteReply: quoteReplyStable }
                     : {})}
@@ -2546,7 +2553,9 @@ export function PullRequestDetailPanel({
                     pendingFinding={handoff}
                     fixFindingLabel={handoffLabels.fixFinding}
                     {...(canFixFindings ? { onFixFinding: startFixFinding } : {})}
-                    {...(attachTarget === null ? {} : { onAddToChat: addCommentToChat })}
+                    {...(attachTarget === null
+                      ? {}
+                      : { onAddToChat: addCommentToChat, onAddCommentLink: addCommentLink })}
                     onRefresh={refreshDetail}
                     refreshToken={refreshToken}
                     backgroundRefreshToken={turnRefresh ?? 0}

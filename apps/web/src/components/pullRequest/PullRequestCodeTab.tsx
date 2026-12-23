@@ -450,6 +450,7 @@ function PullRequestCodeTab({
   pendingFinding,
   fixFindingLabel: requestedFixFindingLabel,
   onFixFinding,
+  onAddCommentLink,
   onAddToChat,
   onAddToAgentSelection,
   onRefresh,
@@ -471,6 +472,7 @@ function PullRequestCodeTab({
   onFixFinding?: (finding: PullRequestFinding) => void;
   /** Absent where there is no composer beside the panel to add a conversation to. */
   onAddToChat?: (subject: PullRequestChatSubject) => void;
+  onAddCommentLink?: (url: string) => void;
   onAddToAgentSelection?: (input: PullRequestAgentSelectionInput) => void;
   onRefresh: () => void;
   refreshToken?: number;
@@ -1348,6 +1350,7 @@ function PullRequestCodeTab({
       pending={threadPending}
       fixPending={pendingFinding === pullRequestFindingKey({ kind: "thread", thread })}
       fixLabel={fixFindingLabel}
+      {...(onAddCommentLink ? { onAddCommentLink } : {})}
       {...(onFixFinding ? { onFix: () => onFixFinding({ kind: "thread", thread }) } : {})}
       {...(onAddToChat
         ? { onAddToChat: (loaded) => onAddToChat({ kind: "thread", thread: loaded }) }
